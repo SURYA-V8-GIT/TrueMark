@@ -41,12 +41,12 @@ def build_parser() -> argparse.ArgumentParser:
     web_cmd.add_argument("--debug", action="store_true", help="Enable Flask debug mode")
     web_cmd.add_argument("--open", action="store_true", help="Open the dashboard automatically in a browser")
 
-    enroll_cmd = subparsers.add_parser("enroll", help="Enroll a member via webcam or image file")
-    enroll_cmd.add_argument("name", help="Full name of the member to enroll")
+    enroll_cmd = subparsers.add_parser("enroll", help="Enroll a student via webcam or image file")
+    enroll_cmd.add_argument("name", help="Full name of the student to enroll")
     enroll_cmd.add_argument("--image", type=Path, default=None, help="Optional image file to enroll instead of webcam")
     enroll_cmd.add_argument("--pose", default="straight", help="Pose label when enrolling from --image")
-    enroll_cmd.add_argument("--code", default="", help="Optional member code / ID (e.g. Roll No / Emp ID)")
-    enroll_cmd.add_argument("--dept", default="", help="Optional department name")
+    enroll_cmd.add_argument("--roll-no", "--code", dest="roll_no", default="", help="Student Roll No (normalized to uppercase)")
+    enroll_cmd.add_argument("--branch", "--dept", dest="branch", default="", help="Student branch (CSD, CSM, CSE, MECH, ECE)")
     enroll_cmd.add_argument("--camera", type=int, default=0, help="Webcam index (default: 0)")
 
     rec_cmd = subparsers.add_parser("recognize", help="Run standalone OpenCV live recognition")
@@ -88,15 +88,15 @@ def main(argv: list[str] | None = None) -> int:
                 args.name,
                 args.image,
                 pose_label=args.pose,
-                member_code=args.code,
-                department=args.dept,
+                roll_no=args.roll_no,
+                branch=args.branch,
             )
         else:
             ok = enroll_webcam(
                 args.name,
                 camera_index=args.camera,
-                member_code=args.code,
-                department=args.dept,
+                roll_no=args.roll_no,
+                branch=args.branch,
             )
         return 0 if ok else 1
 

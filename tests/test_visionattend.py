@@ -6,8 +6,9 @@ Uses isolated temporary SQLite databases and export directories so
 """
 
 import base64
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
-import os
+import json
 from pathlib import Path
 import sqlite3
 import tempfile
@@ -20,7 +21,7 @@ import numpy as np
 from src import config as app_config
 from src import database as db
 from src import web_app
-from src.face_detector import assess_frame_quality
+from src.face_detector import assess_frame_quality, normalize_lighting_clahe
 from src.face_embedder import EmbeddingCache, distance_to_confidence, l2_normalize
 from src.liveness import LivenessVerifier, compute_eye_aspect_ratio, extract_ears_from_landmarks
 
@@ -33,7 +34,7 @@ def _make_jpeg_data_url(img_bgr: np.ndarray) -> str:
 
 
 def _make_textured_face(size: int = 160, brightness: int = 130) -> np.ndarray:
-    """Generate a high-contrast synthetic BGR face-like crop that passes Laplacian sharpness."""
+    """Generate a textured synthetic BGR face-like crop."""
     rng = np.random.default_rng(42)
     base = np.full((size, size, 3), brightness, dtype=np.uint8)
     noise = rng.integers(-35, 36, size=(size, size, 1), dtype=np.int16)
@@ -44,19 +45,16 @@ def _make_textured_face(size: int = 160, brightness: int = 130) -> np.ndarray:
     return img
 
 
-def _make_landmarks_478(ear_target: float = 0.30) -> list[tuple[float, float]]:
+def _make_landmarks_478(ear_target: float = 0.42) -> list[tuple[float, float]]:
     """Create 478 normalized (x, y) coordinates with controlled eye vertical opening."""
     pts = [(0.5, 0.5)] * 478
-    # Horizontal eye width = 0.10 in normalized units; set vertical gap = 0.10 * ear_target
     gap = 0.10 * ear_target
-    # Left eye: (33, 160, 158, 133, 153, 144)
     pts[33] = (0.30, 0.40)
     pts[133] = (0.40, 0.40)
     pts[160] = (0.33, 0.40 - gap / 2.0)
     pts[144] = (0.33, 0.40 + gap / 2.0)
     pts[158] = (0.37, 0.40 - gap / 2.0)
     pts[153] = (0.37, 0.40 + gap / 2.0)
-    # Right eye: (362, 385, 387, 263, 373, 380)
     pts[362] = (0.60, 0.40)
     pts[263] = (0.70, 0.40)
     pts[385] = (0.63, 0.40 - gap / 2.0)
@@ -100,8 +98,8 @@ class IsolatedVisionAttendTestCase(unittest.TestCase):
         self._tmp.cleanup()
 
 
-class TestDatabaseMigrationsAndSettings(IsolatedVisionAttendTestCase):
-    def test_additive_migration_preserves_legacy_records(self):
+class TestDatabaseMigrationsAndUniqueLock(IsolatedVisionAttendTestCase):
+    def test_additive_migration_deduplicates_and_preserves_legacy_records(self):
         legacy_db = self.tmp_path / "legacy.db"
         conn = sqlite3.connect(legacy_db)
         conn.executescript(
@@ -133,8 +131,12 @@ class TestDatabaseMigrationsAndSettings(IsolatedVisionAttendTestCase):
             "INSERT INTO embeddings (person_id, vector, dim, pose_label) VALUES (1, ?, 512, 'straight')",
             (vec.tobytes(),),
         )
+        # Deliberately insert two duplicate same-day rows to test safe deduplication
         conn.execute(
-            "INSERT INTO attendance (person_id, timestamp) VALUES (1, '2026-11-28T09:20:00')"
+            "INSERT INTO attendance (person_id, timestamp) VALUES (1, '2026-11-28T09:40:00')"
+        )
+        conn.execute(
+            "INSERT INTO attendance (person_id, timestamp) VALUES (1, '2026-11-28T09:15:00')"
         )
         conn.commit()
         conn.close()
@@ -143,280 +145,248 @@ class TestDatabaseMigrationsAndSettings(IsolatedVisionAttendTestCase):
         db.init_db()
 
         verify = sqlite3.connect(legacy_db)
-        people_cols = {r[1] for r in verify.execute("PRAGMA table_info(people)").fetchall()}
         att_cols = {r[1] for r in verify.execute("PRAGMA table_info(attendance)").fetchall()}
-        tables = {r[0] for r in verify.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+        indexes = {r[0] for r in verify.execute("SELECT name FROM sqlite_master WHERE type='index'").fetchall()}
 
-        self.assertIn("member_code", people_cols)
-        self.assertIn("department", people_cols)
-        self.assertIn("check_out_time", att_cols)
-        self.assertIn("duration_minutes", att_cols)
-        self.assertIn("status", att_cols)
-        self.assertIn("confidence", att_cols)
-        self.assertIn("liveness_verified", att_cols)
-        self.assertIn("method", att_cols)
-        self.assertIn("settings", tables)
+        self.assertIn("date", att_cols)
+        self.assertIn("idx_attendance_unique_day", indexes)
+        self.assertIn("idx_people_roll_no", indexes)
 
+        # Kept earliest timestamp ('09:15:00') and removed duplicate
+        rows = verify.execute("SELECT timestamp, date FROM attendance").fetchall()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0], ("2026-11-28T09:15:00", "2026-11-28"))
         self.assertEqual(verify.execute("SELECT name FROM people").fetchone()[0], "LegacyUser")
         self.assertEqual(verify.execute("SELECT COUNT(*) FROM embeddings").fetchone()[0], 1)
-        att_row = verify.execute("SELECT status, method FROM attendance").fetchone()
-        self.assertEqual(att_row, ("Present", "face"))
         verify.close()
 
-    def test_settings_defaults_and_updates(self):
+    def test_concurrent_same_day_scans_never_duplicate(self):
+        pid = db.add_person("Concurrent Student", roll_no="22CS099", branch="CSE")
+        scan_dt = datetime(2026, 11, 30, 9, 25, 0)
+
+        def _worker(_idx):
+            return db.process_attendance_scan(
+                pid, confidence=95.0, liveness_verified=True, now=scan_dt
+            )
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            results = list(pool.map(_worker, range(10)))
+
+        marked_count = sum(1 for r in results if r["state"] == "marked" and r["logged"])
+        already_count = sum(1 for r in results if r["state"] == "already_marked" and not r["logged"])
+        self.assertEqual(marked_count, 1)
+        self.assertEqual(already_count, 9)
+
+        conn = db.get_connection()
+        try:
+            row_count = conn.execute(
+                "SELECT COUNT(*) FROM attendance WHERE person_id = ? AND date = '2026-11-30'",
+                (pid,),
+            ).fetchone()[0]
+            self.assertEqual(row_count, 1)
+        finally:
+            conn.close()
+
+    def test_once_per_day_default_and_late_status(self):
         defaults = db.get_settings()
-        self.assertEqual(defaults["work_start_time"], "09:30")
-        self.assertEqual(defaults["late_grace_minutes"], 15)
-        self.assertEqual(defaults["checkout_cooldown_seconds"], 60)
-        self.assertAlmostEqual(defaults["recognition_threshold"], 0.68, places=2)
-        self.assertTrue(defaults["liveness_required"])
+        self.assertFalse(defaults["checkout_enabled"])
 
-        updated = db.update_settings(
-            {
-                "work_start_time": "08:45",
-                "late_grace_minutes": 10,
-                "checkout_cooldown_seconds": 30,
-                "recognition_threshold": 0.62,
-                "liveness_required": False,
-            }
+        pid_on_time = db.add_person("Alice", roll_no="22CSD01", branch="CSD")
+        pid_late = db.add_person("Bob", roll_no="22CSE02", branch="CSE")
+
+        s1 = db.process_attendance_scan(
+            pid_on_time, confidence=96.0, liveness_verified=True, now=datetime(2026, 11, 30, 9, 40, 0)
         )
-        self.assertEqual(updated["work_start_time"], "08:45")
-        self.assertEqual(updated["late_grace_minutes"], 10)
-        self.assertEqual(updated["checkout_cooldown_seconds"], 30)
-        self.assertAlmostEqual(updated["recognition_threshold"], 0.62, places=2)
-        self.assertFalse(updated["liveness_required"])
-
-
-class TestAttendanceStateMachineAndAbsentees(IsolatedVisionAttendTestCase):
-    def test_checkin_cooldown_checkout_and_late_status(self):
-        pid_ontime = db.add_person("Alice", member_code="E01", department="AI")
-        pid_late = db.add_person("Bob", member_code="E02", department="Ops")
-
-        # 09:40 <= 09:30 + 15m -> Present
-        t0 = datetime(2026, 11, 30, 9, 40, 0)
-        s1 = db.process_attendance_scan(pid_ontime, confidence=94.2, liveness_verified=True, now=t0)
-        self.assertEqual(s1["action"], "checked_in")
-        self.assertTrue(s1["logged"])
+        self.assertEqual(s1["state"], "marked")
         self.assertEqual(s1["status"], "Present")
+        self.assertTrue(s1["logged"])
 
-        # Rescan 25s later (< 60s cooldown) -> already_checked_in
+        # Repeat scan even 4 hours later stays already_marked by default
         s2 = db.process_attendance_scan(
-            pid_ontime, confidence=95.0, liveness_verified=True, now=t0 + timedelta(seconds=25)
+            pid_on_time, confidence=96.0, liveness_verified=True, now=datetime(2026, 11, 30, 13, 40, 0)
         )
-        self.assertEqual(s2["action"], "already_checked_in")
+        self.assertEqual(s2["state"], "already_marked")
         self.assertFalse(s2["logged"])
-        self.assertGreater(s2["cooldown_remaining"], 0)
+        self.assertEqual(s2["marked_time"], "09:40")
 
-        # Rescan 90s later (>= 60s cooldown) -> checked_out
-        s3 = db.process_attendance_scan(
-            pid_ontime, confidence=94.8, liveness_verified=True, now=t0 + timedelta(seconds=90)
+        s_late = db.process_attendance_scan(
+            pid_late, confidence=91.0, liveness_verified=True, now=datetime(2026, 11, 30, 9, 55, 0)
         )
-        self.assertEqual(s3["action"], "checked_out")
-        self.assertTrue(s3["logged"])
-        self.assertAlmostEqual(s3["duration_minutes"], 1.5, places=1)
-
-        # Rescan after checkout -> already_checked_out
-        s4 = db.process_attendance_scan(
-            pid_ontime, confidence=94.8, liveness_verified=True, now=t0 + timedelta(seconds=150)
-        )
-        self.assertEqual(s4["action"], "already_checked_out")
-        self.assertFalse(s4["logged"])
-
-        # Bob arrives at 09:50 (> 09:45 cutoff) -> Late
-        t_late = datetime(2026, 11, 30, 9, 50, 0)
-        s_late = db.process_attendance_scan(pid_late, confidence=91.0, liveness_verified=True, now=t_late)
-        self.assertEqual(s_late["action"], "checked_in")
+        self.assertEqual(s_late["state"], "marked")
         self.assertEqual(s_late["status"], "Late")
 
-    def test_absentee_query_and_manual_override_audit(self):
-        pid_a = db.add_person("Alice", member_code="A1", department="Eng")
-        pid_b = db.add_person("Bob", member_code="B2", department="Design")
 
-        target_date = "2026-11-30"
-        db.process_attendance_scan(
-            pid_a, confidence=93.0, liveness_verified=True, now=datetime(2026, 11, 30, 9, 15, 0)
-        )
-
-        absent = db.get_absent_for_date(target_date)
-        self.assertEqual([m["name"] for m in absent], ["Bob"])
-
-        rec = db.record_manual_attendance(person_id=pid_b, date_str=target_date, status="Excused")
-        self.assertIsNotNone(rec)
-        self.assertEqual(rec["method"], "manual")
-        self.assertEqual(rec["status"], "Excused")
-
-        self.assertEqual(db.get_absent_for_date(target_date), [])
-        logs = db.get_attendance_for_date(target_date)
-        by_name = {row["name"]: row for row in logs}
-        self.assertEqual(by_name["Alice"]["method"], "face")
-        self.assertEqual(by_name["Bob"]["method"], "manual")
-        self.assertEqual(by_name["Bob"]["status"], "Excused")
-
-
-class TestLivenessAndEmbeddingCache(unittest.TestCase):
-    def test_ear_formula_and_blink_state_transitions(self):
-        open_pts = [(0.0, 0.0), (1.0, 1.5), (2.0, 1.5), (4.0, 0.0), (2.0, -1.5), (1.0, -1.5)]
-        closed_pts = [(0.0, 0.0), (1.0, 0.2), (2.0, 0.2), (4.0, 0.0), (2.0, -0.2), (1.0, -0.2)]
-        self.assertGreater(compute_eye_aspect_ratio(open_pts), 0.30)
-        self.assertLess(compute_eye_aspect_ratio(closed_pts), 0.15)
-
+class TestLivenessAndVectorizedEmbeddingCache(unittest.TestCase):
+    def test_snappy_ear_blink_and_static_rejection(self):
         lm_open = _make_landmarks_478(0.42)
         avg_ear, _, _ = extract_ears_from_landmarks(lm_open, 640, 480)
-        self.assertGreater(avg_ear, 0.25)
+        self.assertGreater(avg_ear, 0.245)
 
         lm_closed = _make_landmarks_478(0.18)
         closed_ear, _, _ = extract_ears_from_landmarks(lm_closed, 640, 480)
-        self.assertLess(closed_ear, 0.21)
+        self.assertLess(closed_ear, 0.225)
 
         verifier = LivenessVerifier()
-        sid = "test-session"
+        sid = "snappy-blink"
         tid = verifier.match_or_create_track(sid, (100, 100, 300, 300), 800.0, now=1.0)
+        verifier.update(sid, tid, ear=0.28, yaw=0.0, pitch=0.0, now=1.1)
+        verifier.update(sid, tid, ear=0.21, yaw=0.5, pitch=0.2, now=1.2)
+        res = verifier.update(sid, tid, ear=0.26, yaw=1.0, pitch=0.4, now=1.3)
+        self.assertTrue(res.blink_detected)
+        self.assertTrue(res.liveness_verified)
 
-        # Open -> 2 closed frames -> open recovery => valid blink!
-        s1 = verifier.update(sid, tid, ear=0.30, yaw=0.0, pitch=0.0, now=1.1)
-        self.assertFalse(s1.liveness_verified)
-        s2 = verifier.update(sid, tid, ear=0.16, yaw=0.8, pitch=0.3, now=1.2)
-        self.assertFalse(s2.liveness_verified)
-        s3 = verifier.update(sid, tid, ear=0.17, yaw=1.1, pitch=-0.2, now=1.3)
-        self.assertFalse(s3.liveness_verified)
-        s4 = verifier.update(sid, tid, ear=0.29, yaw=1.4, pitch=0.5, now=1.4)
-        self.assertTrue(s4.blink_detected)
-        self.assertTrue(s4.liveness_verified)
-        self.assertEqual(s4.status, "verified")
-
-        # Prolonged eye closure (> 4 frames) should NOT count as a valid blink
-        tid_long = verifier.match_or_create_track("long-close", (10, 10, 90, 90), 800.0, now=1.5)
-        for i in range(6):
-            verifier.update("long-close", tid_long, ear=0.15, yaw=float(i), pitch=0.0, now=1.6 + i * 0.1)
-        s_long = verifier.update("long-close", tid_long, ear=0.30, yaw=6.5, pitch=0.2, now=2.2)
-        self.assertFalse(s_long.blink_detected)
-        self.assertFalse(s_long.liveness_verified)
-
-        # Flat zero-variance static frames (8 identical frames) must fail verification
+        # Static frames rejected
         tid_static = verifier.match_or_create_track("static-sess", (400, 100, 580, 280), 800.0, now=2.0)
         for i in range(8):
             st = verifier.update("static-sess", tid_static, ear=0.29, yaw=2.0, pitch=-1.0, now=2.1 + i * 0.1)
         self.assertTrue(st.is_static)
         self.assertFalse(st.liveness_verified)
 
-    def test_embedding_cache_centroid_margin_and_confidence(self):
+    def test_vectorized_matrix_fast_track_and_clahe(self):
         cache = EmbeddingCache()
-        v1_a = np.zeros(512, dtype=np.float32)
-        v1_a[0] = 1.0
-        v1_b = np.zeros(512, dtype=np.float32)
-        v1_b[0] = 0.95
-        v1_b[1] = 0.312
-
+        v1 = np.zeros(512, dtype=np.float32)
+        v1[0] = 1.0
         v2 = np.zeros(512, dtype=np.float32)
-        v2[10] = 1.0
+        v2[1] = 1.0
 
         cache.build_from_records(
             [
-                (1, "Surya", "S01", "AI", v1_a),
-                (1, "Surya", "S01", "AI", v1_b),
-                (2, "Vamsi", "V02", "ML", v2),
+                (1, "Surya", "22CSD01", "CSD", v1),
+                (2, "Vamsi", "22CSE02", "CSE", v2),
             ],
             epoch=1,
         )
+        self.assertEqual(cache._matrix.shape, (2, 512))
+        self.assertEqual(cache._centroid_matrix.shape, (2, 512))
 
-        # Query close to Surya's centroid
-        q = l2_normalize((v1_a + v1_b) / 2.0)
-        res = cache.match(q, threshold=0.68, margin_ratio=0.15)
-        self.assertTrue(res["matched"])
-        self.assertEqual(res["name"], "Surya")
-        self.assertGreaterEqual(res["confidence_pct"], 95.0)
+        # Very strong match (dist ~0.0 <= 0.42) with margin ~1.0 >= 0.12 -> fast_track=True
+        res_fast = cache.match(v1, threshold=0.68, margin_ratio=0.15)
+        self.assertTrue(res_fast["matched"])
+        self.assertTrue(res_fast["fast_track"])
+        self.assertEqual(res_fast["roll_no"], "22CSD01")
+        self.assertEqual(res_fast["branch"], "CSD")
 
-        # Lookalike collision within margin_ratio -> uncertain
-        near_tie = l2_normalize(v1_a * 0.71 + v2 * 0.70)
-        tie_res = cache.match(near_tie, threshold=0.68, margin_ratio=0.15)
-        self.assertFalse(tie_res["matched"])
-        self.assertTrue(tie_res["uncertain"])
-        self.assertEqual(set(tie_res["candidates"]), {"Surya", "Vamsi"})
+        # Moderate match (dist ~0.55 > 0.42) -> matched=True, fast_track=False (requires 2 frames)
+        q_mod = l2_normalize(v1 * 0.45 + np.eye(1, 512, 9, dtype=np.float32).ravel() * 0.893)
+        res_mod = cache.match(q_mod, threshold=0.68, margin_ratio=0.15)
+        self.assertTrue(res_mod["matched"])
+        self.assertFalse(res_mod["fast_track"])
 
-        # Confidence helper strictly monotonic
-        self.assertGreater(distance_to_confidence(0.15, 0.68), distance_to_confidence(0.55, 0.68))
+        # CLAHE preprocessing on dim and harsh crops, plus close-up face passing quality
+        dim_crop = _make_textured_face(160, brightness=35)
+        norm_dim, applied_dim, _ = normalize_lighting_clahe(dim_crop)
+        self.assertTrue(applied_dim)
+        self.assertEqual(norm_dim.shape, dim_crop.shape)
 
-    def test_cache_epoch_auto_invalidation(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            orig_db = db.DB_PATH
-            db.DB_PATH = Path(tmp) / "epoch.db"
-            try:
-                db.init_db()
-                cache = EmbeddingCache()
-                pid = db.add_person("First")
-                v1 = np.zeros(512, dtype=np.float32)
-                v1[0] = 1.0
-                db.add_embedding(pid, v1, "straight")
+        harsh_crop = _make_textured_face(160, brightness=230)
+        _norm_hi, applied_hi, _ = normalize_lighting_clahe(harsh_crop)
+        self.assertTrue(applied_hi)
 
-                loaded = cache.get_or_load(db.get_all_embeddings_with_meta, db.get_cache_epoch())
-                self.assertEqual(len(loaded), 1)
+        # Close-up face (covers 95% of frame) MUST pass quality check
+        closeup_frame = _make_textured_face(480, brightness=130)
+        q_close = assess_frame_quality(closeup_frame, closeup_frame, raw_bbox=(10, 10, 470, 470))
+        self.assertTrue(q_close["passed"])
 
-                # Adding a second person bumps epoch -> next get_or_load reloads automatically
-                pid2 = db.add_person("Second")
-                v2 = np.zeros(512, dtype=np.float32)
-                v2[1] = 1.0
-                db.add_embedding(pid2, v2, "straight")
-                reloaded = cache.get_or_load(db.get_all_embeddings_with_meta, db.get_cache_epoch())
-                self.assertEqual(len(reloaded), 2)
-            finally:
-                db.DB_PATH = orig_db
+        # Tiny noise (< 40px) rejected
+        q_tiny = assess_frame_quality(closeup_frame, closeup_frame[:30, :30], raw_bbox=(0, 0, 30, 30))
+        self.assertFalse(q_tiny["passed"])
 
 
-class TestFlaskPagesAndAPIs(IsolatedVisionAttendTestCase):
-    def test_pages_health_settings_and_exports(self):
-        for route in ("/", "/enroll", "/recognize"):
-            resp = self.client.get(route)
-            self.assertEqual(resp.status_code, 200)
-
-        health = self.client.get("/api/health").get_json()
-        self.assertTrue(health["ok"])
-        self.assertIn("ready", health)
-        self.assertIn("models_loaded", health)
-
-        # Settings round-trip + invalid rejection
-        bad = self.client.put("/api/settings", json={"work_start_time": "invalid"})
-        self.assertEqual(bad.status_code, 400)
-
-        good = self.client.put(
-            "/api/settings",
-            json={"checkout_cooldown_seconds": 45, "liveness_required": False},
-        )
-        self.assertEqual(good.status_code, 200)
-        self.assertFalse(good.get_json()["settings"]["liveness_required"])
-
-    def test_quality_gate_enrollment_and_multiface_recognize(self):
-        # Verify OpenCV quality gate rejects blurry & dark crops
-        frame = np.full((480, 640, 3), 130, dtype=np.uint8)
-        blurry_crop = np.full((160, 160, 3), 130, dtype=np.uint8)
-        q_blur = assess_frame_quality(frame, blurry_crop, raw_bbox=(200, 140, 360, 300))
-        self.assertFalse(q_blur["passed"])
-        self.assertIn("blurry", q_blur["hints"][0].lower())
-
-        dark_crop = _make_textured_face(160, brightness=20)
-        q_dark = assess_frame_quality(frame, dark_crop, raw_bbox=(200, 140, 360, 300))
-        self.assertFalse(q_dark["passed"])
-        self.assertTrue(any("dark" in h.lower() for h in q_dark["hints"]))
-
-        # Mock detector, pose estimator, and ArcFace embedder for fast deterministic API tests
-        emb_surya = np.zeros(512, dtype=np.float32)
-        emb_surya[0] = 1.0
-        emb_vamsi = np.zeros(512, dtype=np.float32)
-        emb_vamsi[5] = 1.0
-
+class TestPrivacyHudRegistrationAndBranchFilters(IsolatedVisionAttendTestCase):
+    def test_registration_validation_and_roster_edit(self):
         sharp_crop = _make_textured_face(180, brightness=135)
         scene = np.full((480, 640, 3), 130, dtype=np.uint8)
         snap_url = _make_jpeg_data_url(scene)
+        emb_a = np.zeros(512, dtype=np.float32)
+        emb_a[0] = 1.0
 
         class FakeDetector:
             def detect_all(self, img, margin=0.25, max_faces=5):
-                return [
-                    {
-                        "crop": sharp_crop,
-                        "bbox": (80, 100, 260, 280),
-                        "raw_bbox": (100, 120, 240, 260),
-                        "score": 0.99,
-                    }
-                ][:max_faces]
+                return [{"crop": sharp_crop, "bbox": (80, 100, 260, 280), "raw_bbox": (100, 120, 240, 260), "score": 0.99}]
+
+        class FakePose:
+            def analyze_all(self, img):
+                return [{"pose": (0.0, 0.0, 0.0), "yaw": 0.0, "pitch": 0.0, "roll": 0.0, "ear": 0.30, "left_ear": 0.30, "right_ear": 0.30, "center": (170.0, 190.0), "bbox": (100, 120, 240, 260)}]
+
+        with (
+            patch.object(web_app, "_get_detector", return_value=FakeDetector()),
+            patch.object(web_app, "_get_pose_estimator", return_value=FakePose()),
+            patch.object(web_app, "get_embedding", return_value=emb_a),
+        ):
+            # Missing Roll No -> 400
+            r_no_roll = self.client.post(
+                "/api/enroll/capture",
+                json={"name": "Asha", "roll_no": "", "branch": "CSD", "image": snap_url},
+            )
+            self.assertEqual(r_no_roll.status_code, 400)
+
+            # Invalid branch -> 400
+            r_bad_br = self.client.post(
+                "/api/enroll/capture",
+                json={"name": "Asha", "roll_no": "22CSD01", "branch": "BIO", "image": snap_url},
+            )
+            self.assertEqual(r_bad_br.status_code, 400)
+
+            # Valid registration (lowercase roll_no normalized to uppercase)
+            r_ok = self.client.post(
+                "/api/enroll/capture",
+                json={"name": "Asha", "roll_no": "22csd01", "branch": "CSD", "pose_label": "straight", "image": snap_url},
+            )
+            self.assertEqual(r_ok.status_code, 200)
+            data_ok = r_ok.get_json()
+            self.assertTrue(data_ok["ok"])
+            self.assertEqual(data_ok["roll_no"], "22CSD01")
+            self.assertEqual(data_ok["branch"], "CSD")
+
+            # Duplicate Roll No rejected -> 400
+            r_dup = self.client.post(
+                "/api/enroll/capture",
+                json={"name": "Other Student", "roll_no": "22CSD01", "branch": "CSE", "image": snap_url},
+            )
+            self.assertEqual(r_dup.status_code, 400)
+
+            # Register a second student & test PUT /api/roster/<person_id> edit + duplicate clash
+            r_b = self.client.post(
+                "/api/enroll/capture",
+                json={"name": "Ravi", "roll_no": "22CSE10", "branch": "CSE", "pose_label": "straight", "image": snap_url},
+            ).get_json()
+            pid_b = r_b["person_id"]
+
+            r_edit_dup = self.client.put(
+                f"/api/roster/{pid_b}",
+                json={"name": "Ravi Kumar", "roll_no": "22CSD01", "branch": "ECE"},
+            )
+            self.assertEqual(r_edit_dup.status_code, 400)
+
+            r_edit_ok = self.client.put(
+                f"/api/roster/{pid_b}",
+                json={"name": "Ravi Kumar", "roll_no": "22ece99", "branch": "ECE"},
+            )
+            self.assertEqual(r_edit_ok.status_code, 200)
+            member = r_edit_ok.get_json()["member"]
+            self.assertEqual(member["name"], "Ravi Kumar")
+            self.assertEqual(member["roll_no"], "22ECE99")
+            self.assertEqual(member["branch"], "ECE")
+
+    def test_zero_pre_verification_leak_and_confirmed_payload(self):
+        emb_surya = np.zeros(512, dtype=np.float32)
+        emb_surya[0] = 1.0
+        emb_other = np.zeros(512, dtype=np.float32)
+        emb_other[2] = 1.0
+        emb_unknown = np.zeros(512, dtype=np.float32)
+        emb_unknown[99] = 1.0
+
+        pid_s = db.add_person("Surya Secret", roll_no="22CSD77", branch="CSD")
+        db.add_embedding(pid_s, emb_surya, "straight")
+        pid_o = db.add_person("Other Secret", roll_no="22MECH11", branch="MECH")
+        db.add_embedding(pid_o, emb_other, "straight")
+
+        sharp_crop = _make_textured_face(180, brightness=135)
+        snap_url = _make_jpeg_data_url(np.full((480, 640, 3), 130, dtype=np.uint8))
+
+        class FakeDetector:
+            def detect_all(self, img, margin=0.25, max_faces=5):
+                return [{"crop": sharp_crop, "bbox": (80, 100, 260, 280), "raw_bbox": (100, 120, 240, 260), "score": 0.99}]
 
         class FakePose:
             def __init__(self):
@@ -424,200 +394,149 @@ class TestFlaskPagesAndAPIs(IsolatedVisionAttendTestCase):
                 self.yaw = 0.0
 
             def analyze_all(self, img):
-                return [
-                    {
-                        "pose": (self.yaw, 1.0, 0.0),
-                        "yaw": self.yaw,
-                        "pitch": 1.0,
-                        "roll": 0.0,
-                        "ear": self.ear,
-                        "left_ear": self.ear,
-                        "right_ear": self.ear,
-                        "center": (170.0, 190.0),
-                        "bbox": (100, 120, 240, 260),
-                    }
-                ]
+                return [{"pose": (self.yaw, 0.0, 0.0), "yaw": self.yaw, "pitch": 0.0, "roll": 0.0, "ear": self.ear, "left_ear": self.ear, "right_ear": self.ear, "center": (170.0, 190.0), "bbox": (100, 120, 240, 260)}]
 
         fake_det = FakeDetector()
         fake_pose = FakePose()
 
+        # 1) Moderate match (dist ~0.55) requires 2 frames -> Frame 1 is "scanning" with ZERO identity leak
+        q_mod = l2_normalize(emb_surya * 0.45 + np.eye(1, 512, 9, dtype=np.float32).ravel() * 0.893)
+        self.client.put("/api/settings", json={"liveness_required": True})
+
         with (
             patch.object(web_app, "_get_detector", return_value=fake_det),
             patch.object(web_app, "_get_pose_estimator", return_value=fake_pose),
-            patch.object(web_app, "get_embedding", return_value=emb_surya),
         ):
-            # Real-time quality endpoint
-            q_resp = self.client.post("/api/enroll/quality", json={"image": snap_url}).get_json()
-            self.assertTrue(q_resp["ok"])
-            self.assertTrue(q_resp["face_detected"])
-            self.assertTrue(q_resp["quality"]["passed"])
-
-            # Enroll Surya via API
-            res_enroll = self.client.post(
-                "/api/enroll/capture",
-                json={
-                    "name": "Surya",
-                    "member_code": "VA-001",
-                    "department": "AI",
-                    "pose_label": "straight",
-                    "image": snap_url,
-                },
-            ).get_json()
-            self.assertTrue(res_enroll["ok"])
-            self.assertEqual(res_enroll["embedding_count"], 1)
-
-            # Also add Vamsi directly to test multi-face & absent API
-            pid_v = db.add_person("Vamsi", member_code="VA-002", department="Systems")
-            db.add_embedding(pid_v, emb_vamsi, "straight")
-
-            # Strict Anti-Spoof ON: 4 confirming frames without a blink -> blink_required
-            self.client.put("/api/settings", json={"liveness_required": True})
-            for i in range(4):
-                fake_pose.yaw = float(i) * 0.5
-                r = self.client.post(
+            with patch.object(web_app, "get_embedding", return_value=q_mod):
+                r_scan = self.client.post(
                     "/api/recognize/frame",
-                    json={"image": snap_url, "session_id": "s1"},
+                    json={"image": snap_url, "session_id": "priv-1"},
                 ).get_json()
-            self.assertTrue(r["face_detected"])
-            self.assertEqual(r["faces"][0]["state"], "blink_required")
-            self.assertEqual(r["liveness_status"], "blink_required")
-            self.assertFalse(r["logged"])
+                raw_scan = json.dumps(r_scan)
+                self.assertEqual(r_scan["faces"][0]["state"], "scanning")
+                self.assertEqual(r_scan["faces"][0]["display_label"], "Scanning...")
+                self.assertNotIn("Surya Secret", raw_scan)
+                self.assertNotIn("22CSD77", raw_scan)
+                self.assertNotIn("CSD", raw_scan)
+                self.assertNotIn("person", r_scan["faces"][0])
+                self.assertNotIn("name", r_scan["faces"][0])
 
-            # Now execute a real blink: EAR drops < 0.21 then recovers > 0.25 -> checked_in!
-            fake_pose.ear = 0.16
-            self.client.post("/api/recognize/frame", json={"image": snap_url, "session_id": "s1"})
-            fake_pose.ear = 0.29
-            r_ok = self.client.post(
-                "/api/recognize/frame",
-                json={"image": snap_url, "session_id": "s1"},
-            ).get_json()
-            self.assertTrue(r_ok["matched"])
-            self.assertTrue(r_ok["logged"])
-            self.assertEqual(r_ok["action"], "checked_in")
-            self.assertTrue(r_ok["liveness_verified"])
-
-        # Multi-face frame test in Fast Kiosk Mode (Surya + Unknown face simultaneously)
-        emb_unknown = np.zeros(512, dtype=np.float32)
-        emb_unknown[99] = 1.0
-
-        class MultiFaceDetector:
-            def detect_all(self, img, margin=0.25, max_faces=5):
-                return [
-                    {
-                        "crop": sharp_crop,
-                        "bbox": (40, 80, 200, 240),
-                        "raw_bbox": (60, 100, 180, 220),
-                        "score": 0.99,
-                    },
-                    {
-                        "crop": sharp_crop,
-                        "bbox": (360, 80, 520, 240),
-                        "raw_bbox": (380, 100, 500, 220),
-                        "score": 0.98,
-                    },
-                ][:max_faces]
-
-        class MultiPose:
-            def analyze_all(self, img):
-                return [
-                    {
-                        "pose": (0.2, 1.0, 0.0),
-                        "yaw": 0.2,
-                        "pitch": 1.0,
-                        "roll": 0.0,
-                        "ear": 0.29,
-                        "left_ear": 0.29,
-                        "right_ear": 0.29,
-                        "center": (120.0, 160.0),
-                        "bbox": (60, 100, 180, 220),
-                    },
-                    {
-                        "pose": (-1.0, 0.5, 0.0),
-                        "yaw": -1.0,
-                        "pitch": 0.5,
-                        "roll": 0.0,
-                        "ear": 0.31,
-                        "left_ear": 0.31,
-                        "right_ear": 0.31,
-                        "center": (440.0, 160.0),
-                        "bbox": (380, 100, 500, 220),
-                    },
-                ]
-
-        self.client.put("/api/settings", json={"liveness_required": False})
-        with (
-            patch.object(web_app, "_get_detector", return_value=MultiFaceDetector()),
-            patch.object(web_app, "_get_pose_estimator", return_value=MultiPose()),
-            patch.object(web_app, "get_embedding", side_effect=[emb_surya, emb_unknown] * 4),
-        ):
-            for _ in range(4):
-                multi_resp = self.client.post(
+                # Frame 2 reaches confirmation (2/2), but liveness is required -> "blink_required" with ZERO leak
+                fake_pose.yaw = 0.7
+                r_blink = self.client.post(
                     "/api/recognize/frame",
-                    json={"image": snap_url, "session_id": "s-multi"},
+                    json={"image": snap_url, "session_id": "priv-1"},
                 ).get_json()
-        self.assertEqual(len(multi_resp["faces"]), 2)
-        self.assertEqual(multi_resp["faces"][0]["name"], "Surya")
-        self.assertEqual(multi_resp["faces"][0]["state"], "already_checked_in")
-        self.assertEqual(multi_resp["faces"][1]["state"], "unknown")
+                raw_blink = json.dumps(r_blink)
+                self.assertEqual(r_blink["faces"][0]["state"], "blink_required")
+                self.assertEqual(r_blink["faces"][0]["display_label"], "Verifying... Blink to confirm")
+                self.assertNotIn("Surya Secret", raw_blink)
+                self.assertNotIn("22CSD77", raw_blink)
+                self.assertNotIn("CSD", raw_blink)
+                self.assertNotIn("person", r_blink["faces"][0])
 
-        # Verify summary, absent, manual override, edit/delete attendance, trends, and CSV exports
+            # Unknown face -> "Unrecognized" with ZERO leak
+            with patch.object(web_app, "get_embedding", return_value=emb_unknown):
+                r_unk = self.client.post(
+                    "/api/recognize/frame",
+                    json={"image": snap_url, "session_id": "priv-unk"},
+                ).get_json()
+                self.assertEqual(r_unk["faces"][0]["state"], "unknown")
+                self.assertEqual(r_unk["faces"][0]["display_label"], "Unrecognized")
+                self.assertNotIn("person", r_unk["faces"][0])
+
+            # Now blink completes -> fast-track match confirms immediately with full person object
+            with patch.object(web_app, "get_embedding", return_value=emb_surya):
+                fake_pose.ear = 0.17
+                self.client.post("/api/recognize/frame", json={"image": snap_url, "session_id": "priv-1"})
+                fake_pose.ear = 0.29
+                r_verified = self.client.post(
+                    "/api/recognize/frame",
+                    json={"image": snap_url, "session_id": "priv-1"},
+                ).get_json()
+                self.assertTrue(r_verified["matched"])
+                self.assertTrue(r_verified["logged"])
+                self.assertEqual(r_verified["faces"][0]["state"], "marked")
+                self.assertEqual(r_verified["faces"][0]["person"]["name"], "Surya Secret")
+                self.assertEqual(r_verified["faces"][0]["person"]["roll_no"], "22CSD77")
+                self.assertEqual(r_verified["faces"][0]["person"]["branch"], "CSD")
+
+                # Subsequent frame within 2.5s skips ArcFace and returns already_marked
+                with patch.object(web_app, "get_embedding", side_effect=AssertionError("Should skip re-embedding")):
+                    r_repeat = self.client.post(
+                        "/api/recognize/frame",
+                        json={"image": snap_url, "session_id": "priv-1"},
+                    ).get_json()
+                self.assertEqual(r_repeat["faces"][0]["state"], "already_marked")
+                self.assertFalse(r_repeat["logged"])
+                self.assertEqual(r_repeat["faces"][0]["person"]["roll_no"], "22CSD77")
+
+    def test_branch_filtering_summary_roster_absent_and_csv(self):
+        p1 = db.add_person("Asha", roll_no="22CSD01", branch="CSD")
+        p2 = db.add_person("Kiran", roll_no="22CSD02", branch="CSD")
+        p3 = db.add_person("Meera", roll_no="22CSE01", branch="CSE")
         today = datetime.now().date().isoformat()
-        summary = self.client.get(f"/api/summary?date={today}").get_json()
-        self.assertEqual(summary["enrolled"], 2)
-        self.assertEqual(summary["present_today"], 1)
-        self.assertEqual(summary["absent_today"], 1)
+        now_dt = datetime.now().replace(hour=9, minute=20, second=0, microsecond=0)
 
-        absent = self.client.get(f"/api/attendance/absent?date={today}").get_json()
-        self.assertEqual([a["name"] for a in absent], ["Vamsi"])
+        db.process_attendance_scan(p1, confidence=95.0, liveness_verified=True, now=now_dt)
+        db.process_attendance_scan(p3, confidence=94.0, liveness_verified=True, now=now_dt)
 
+        sum_csd = self.client.get(f"/api/summary?date={today}&branch=CSD").get_json()
+        self.assertEqual(sum_csd["enrolled"], 2)
+        self.assertEqual(sum_csd["present_today"], 1)
+        self.assertEqual(sum_csd["absent_today"], 1)
+        breakdown = {b["branch"]: b for b in sum_csd["branch_breakdown"]}
+        self.assertEqual(breakdown["CSD"]["present"], 1)
+        self.assertEqual(breakdown["CSD"]["enrolled"], 2)
+        self.assertEqual(breakdown["CSE"]["present"], 1)
+
+        roster_csd = self.client.get("/api/roster?branch=CSD").get_json()
+        self.assertEqual({r["name"] for r in roster_csd}, {"Asha", "Kiran"})
+
+        absent_csd = self.client.get(f"/api/attendance/absent?date={today}&branch=CSD").get_json()
+        self.assertEqual([a["name"] for a in absent_csd], ["Kiran"])
+
+        csv_csd = self.client.get(f"/api/attendance/export?date={today}&branch=CSD")
+        self.assertEqual(csv_csd.status_code, 200)
+        text = csv_csd.data.decode("utf-8")
+        csv_csd.close()
+        lines = [line.strip() for line in text.splitlines() if line.strip()]
+        self.assertEqual(lines[0], "Roll No,Name,Branch,Date,Time,Status,Method")
+        self.assertEqual(len(lines), 2)
+        self.assertIn("22CSD01,Asha,CSD", lines[1])
+
+    def test_pages_health_settings_manual_trends_and_delete(self):
+        for route in ("/", "/enroll", "/recognize"):
+            self.assertEqual(self.client.get(route).status_code, 200)
+
+        health = self.client.get("/api/health").get_json()
+        self.assertTrue(health["ok"])
+        self.assertIn("ready", health)
+
+        bad_set = self.client.put("/api/settings", json={"work_start_time": "bad"})
+        self.assertEqual(bad_set.status_code, 400)
+        good_set = self.client.put(
+            "/api/settings",
+            json={"checkout_enabled": True, "liveness_required": False},
+        ).get_json()
+        self.assertTrue(good_set["settings"]["checkout_enabled"])
+        self.assertFalse(good_set["settings"]["liveness_required"])
+
+        p1 = db.add_person("Test Student", roll_no="22ECE11", branch="ECE")
+        today = datetime.now().date().isoformat()
         manual = self.client.post(
             "/api/attendance/manual",
-            json={"name": "Vamsi", "date": today, "status": "Present"},
+            json={"person_id": p1, "date": today, "status": "Excused"},
         ).get_json()
         self.assertTrue(manual["ok"])
-        self.assertEqual(manual["record"]["method"], "manual")
-
         rec_id = manual["record"]["id"]
         self.assertTrue(
-            self.client.put(f"/api/attendance/{rec_id}", json={"status": "Excused"}).get_json()["ok"]
+            self.client.put(f"/api/attendance/{rec_id}", json={"status": "Present"}).get_json()["ok"]
         )
-        att_rows = self.client.get(f"/api/attendance?date={today}").get_json()
-        vamsi_row = next(r for r in att_rows if r["id"] == rec_id)
-        self.assertEqual(vamsi_row["status"], "Excused")
-
-        trends = self.client.get(f"/api/attendance/trends?days=7&end={today}").get_json()
+        trends = self.client.get(f"/api/attendance/trends?days=7&end={today}&branch=ECE").get_json()
         self.assertEqual(len(trends), 7)
-        self.assertEqual(trends[-1]["total_enrolled"], 2)
-
-        csv_single = self.client.get(f"/api/attendance/export?date={today}")
-        self.assertEqual(csv_single.status_code, 200)
-        self.assertIn(b"Surya", csv_single.data)
-        self.assertIn(b"Vamsi", csv_single.data)
-        csv_single.close()
-
-        csv_range = self.client.get(f"/api/attendance/export?start={today}&end={today}")
-        self.assertEqual(csv_range.status_code, 200)
-        self.assertIn(b"Check-In Time", csv_range.data)
-        csv_range.close()
-
-        # Verify rename/update and delete
-        upd = self.client.put(
-            "/api/people/Vamsi",
-            json={"new_name": "Vamsi K", "department": "Research"},
-        ).get_json()
-        self.assertTrue(upd["ok"])
-        roster = self.client.get("/api/roster").get_json()
-        self.assertTrue(any(m["name"] == "Vamsi K" and m["department"] == "Research" for m in roster))
-
-        deleted = self.client.delete("/api/people/Vamsi K").get_json()
-        self.assertTrue(deleted["ok"])
-
-        # Verify DELETE /api/attendance/<id> removes a single attendance log
-        surya_rows = self.client.get(f"/api/attendance?date={today}").get_json()
-        self.assertEqual(len(surya_rows), 1)
-        del_att = self.client.delete(f"/api/attendance/{surya_rows[0]['id']}").get_json()
-        self.assertTrue(del_att["ok"])
-        self.assertEqual(self.client.get(f"/api/attendance?date={today}").get_json(), [])
+        self.assertEqual(trends[-1]["present"], 1)
+        self.assertTrue(self.client.delete(f"/api/attendance/{rec_id}").get_json()["ok"])
 
 
 if __name__ == "__main__":

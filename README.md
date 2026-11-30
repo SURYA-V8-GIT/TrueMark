@@ -3,80 +3,39 @@
 **Real-time facial recognition attendance management system**  
 Author: **Surya**
 
-VisionAttend is a self-hosted, privacy-first facial recognition attendance platform built with **Flask**, **MediaPipe Tasks**, **DeepFace (ArcFace)**, **OpenCV**, **NumPy**, and **SQLite**. Everything runs locally on your machine—webcam frames are processed in memory and only numeric 512-dimensional face embeddings, settings, and attendance events are persisted in the local database.
+VisionAttend is a self-hosted, privacy-first classroom attendance platform built with **Flask**, **MediaPipe Tasks**, **DeepFace (ArcFace)**, **OpenCV**, **NumPy**, and **SQLite**. Everything runs locally on your machine—frames are processed in memory and only 512-dimensional face embeddings, student metadata, settings, and single-day attendance events are persisted in SQLite.
 
 ---
 
 ## Architecture & Key Capabilities
 
-### 1. Real-Time Anti-Spoofing (`src/liveness.py`)
-- **Eye Aspect Ratio (EAR) Blink Detection**: Extracts the 6-point left (`[33, 160, 158, 133, 153, 144]`) and right (`[362, 385, 387, 263, 373, 380]`) eyelid landmarks from MediaPipe's 478-point `FaceLandmarker` mesh. Detects a natural blink when EAR drops below `0.21` for 1–4 frames and recovers above `0.25`.
-- **Micro-Movement / Pose Variance Guard**: Tracks yaw/pitch variance over a rolling 8-frame window alongside EAR variance; flat zero-variance static images or screen replays remain unverified.
-- **Strict Anti-Spoof vs Fast Kiosk Mode**: Persisted in SQLite `settings` (`liveness_required`) and toggleable directly on `/recognize`. In Strict mode, holding up a phone photo or printed picture stops at `"Blink to verify"` and never logs attendance.
+### 1. Privacy-First Scanning HUD & On-Camera Verified Card (`/recognize`)
+- **Zero Pre-Verification Identity Leak**: While analyzing a face, debouncing, or waiting for liveness verification (`scanning`, `pending`, `blink_required`, `unknown`), `/api/recognize/frame` omits `name`, `roll_no`, `branch`, and `person` completely and returns only neutral status labels (`"Scanning..."`, `"Verifying... Blink to confirm"`, `"Unrecognized"`).
+- **Compact Verified Card Overlay**: Once identity and liveness are confirmed (`marked` or `already_marked`), a compact card renders directly on the camera viewport for ~3.5 seconds showing **Name**, **Roll No • Branch**, and **`Attendance Marked ✓`** (emerald) or **`Already Marked (HH:MM)`** (cyan).
 
-### 2. Quality-Gated Enrollment & Centroid-Assisted Matching
-- **OpenCV Frame Quality Gate** (`/enroll` & `src/face_detector.py`): Rejects blurry crops (Laplacian variance `< 60.0`), under/over-exposed lighting (mean gray `< 45` or `> 225`), and faces too far from the camera, while exposing live Sharpness, Lighting, Pose Angle, and Face Size meters in the browser.
-- **L2-Normalized Embedding Cache & Centroid Matching** (`src/face_embedder.py`): Stores up to 5 pose embeddings per person in SQLite and maintains an epoch-invalidated in-memory cache (`dict[person_id, {embeddings, centroid}]`). Evaluates `min(centroid_distance, min_pose_distance)` while enforcing runner-up margin rejection (`MARGIN_RATIO = 0.15`) and reporting `confidence_pct`.
+### 2. Student Registration & Quick Roster Editing (`/enroll` & `/`)
+- **Required Student Fields**: Registration requires **Student Name**, unique uppercase **Roll No**, and **Branch** via selectable pill radio buttons (`CSD`, `CSM`, `CSE`, `MECH`, `ECE`).
+- **Auto-Capture Guided Poses**: Guided 5-pose enrollment (`straight`, `left`, `right`, `chin_up`, `chin_down`) auto-captures after a ~0.4s pose hold with a manual **Capture Now** fallback on every pose, plus **Upload Photo** support.
+- **Dashboard Roster Editor**: Click **Edit** on any student in **Enrolled Roster** (`PUT /api/roster/<person_id>`) to update Name, Roll No, or Branch without re-capturing face embeddings.
 
-### 3. Check-In / Check-Out State Machine & Audit Logs (`src/database.py`)
-- **Additive Schema Extensions**: Safe `PRAGMA table_info`-guarded migrations add `member_code` & `department` on `people`, `check_out_time`, `duration_minutes`, `status`, `confidence`, `liveness_verified`, & `method` on `attendance`, plus a persisted `settings` table.
-- **Smart Scan Lifecycle**:
-  - **First scan of day**: Logs `checked_in` as `Present` or `Late` (compared against `work_start_time + late_grace_minutes`).
-  - **Rescan within cooldown** (`checkout_cooldown_seconds`, default `60s`): Returns `already_checked_in` with remaining cooldown (no duplicates).
-  - **Scan after cooldown**: Updates `check_out_time` and `duration_minutes`, returning `checked_out`.
-- **Absentee Detection & Manual Override**: `GET /api/attendance/absent` lists enrolled members without a scan; admins can mark them `Present` or `Excused` via `POST /api/attendance/manual` (`method = "manual"`).
+### 3. Single-Attendance-Per-Day Lock (`src/database.py`)
+- **Database + Thread-Safe Protection**: Enforces a unique SQLite index (`idx_attendance_unique_day(person_id, date)`) with startup deduplication (keeping the earliest scan), `threading.Lock()`, and `INSERT OR IGNORE` handling so concurrent webcam frames never duplicate attendance.
+- **Once-Per-Day Default (`checkout_enabled = false`)**: First confirmed scan marks `Present` or `Late` (`state: "marked"`). Repeat scans on the same date return `state: "already_marked"` with the original `HH:MM` timestamp without modifying the row. (Optional Check-Out mode can still be enabled in Settings.)
 
-### 4. Multi-Face HUD, Analytics Dashboard & Zero-Lag Warm-Up
-- **Multi-Face Live HUD (`/recognize`)**: Processes up to 5 faces per frame with corner-bracket canvas overlays (Emerald = Checked In, Cyan = Checked Out, Amber = Confirming / Blink to verify + live EAR bar, Red = Unknown), live FPS & latency telemetry, real-time side feed, and pure Web Audio API chimes (with Mute toggle).
-- **Analytics Dashboard (`/`)**: Live KPI cards, interactive tabs (**Arrivals Log**, **Absent Today**, **Enrolled Roster**, **Trends (Last 7 Days)** rendered with an offline inline SVG chart), live Settings modal, single-day & date-range CSV exports, and **Print / Save PDF Report**.
-- **Startup Model Warm-Up**: Initializes MediaPipe detectors and executes a background `ArcFace` warm-up pass at server boot, exposed via `/api/health` and the `"AI Engine Ready"` navbar pill.
+### 4. Fast, Frictionless Recognition Pipeline (`src/face_detector.py`, `src/face_embedder.py`, `src/liveness.py`)
+- **Downscaled Detection + High-Res Cropping**: Incoming frames are resized to max width `480px` for MediaPipe `FaceDetector` / `FaceLandmarker` inference, then bounding boxes map back to full resolution for sharp ArcFace crops.
+- **LAB CLAHE Lighting Normalization**: Automatically normalizes dim (`< 65`) or harsh (`> 210`) face crops via `cv2.createCLAHE` on the L-channel instead of blocking on lighting or close-up distance (only ignoring background noise `< 40px` wide).
+- **Vectorized NumPy Matching**: `EmbeddingCache` stores all L2-normalized embeddings in a contiguous `(M, 512)` NumPy matrix and centroids in `(P, 512)`, scoring all students in one matrix-vector dot product.
+- **Fast-Track Confirmation & Track Cooldown**: Confirms strong matches (`distance <= 0.42`, `margin >= 0.12`) in **1 frame** (2 consistent frames otherwise), and caches recently verified tracks via IoU for `2.5s` to skip redundant ArcFace passes.
+- **Snappy Liveness Verification**: Tuned EAR blink thresholds (`0.225` / `0.245`) plus 8-frame yaw/pitch static-frame detection.
 
----
-
-## Project Structure
-
-```text
-VisionAttend/
-├── .venv/                         # Isolated Python 3.12 virtual environment
-├── main.py                        # Unified launcher & CLI entry point
-├── run.ps1                        # One-command PowerShell launcher
-├── run.bat                        # One-command Windows Command Prompt launcher
-├── requirements.txt               # Verified Python dependencies
-├── README.md                      # Project documentation
-├── src/
-│   ├── __init__.py                # Package metadata
-│   ├── config.py                  # Paths, quality/EAR thresholds & setting defaults
-│   ├── database.py                # SQLite additive migrations, state machine & queries
-│   ├── face_detector.py           # Multi-face MediaPipe detector, pose & quality gate
-│   ├── face_embedder.py           # ArcFace embeddings, L2 centroid cache & scoring
-│   ├── liveness.py                # Per-session EAR blink & static-spoof verifier
-│   ├── model_loader.py            # MediaPipe model downloader
-│   ├── camera.py                  # Graceful OpenCV webcam initialization
-│   ├── web_app.py                 # Flask dashboard, REST API & model warm-up
-│   ├── cli_enroll.py              # Standalone OpenCV & image enrollment
-│   ├── cli_recognize.py           # Standalone OpenCV live recognition
-│   ├── cli_manage.py              # Roster management & CSV export commands
-│   ├── cli_attendance.py          # Terminal attendance viewer
-│   └── templates/
-│       ├── dashboard.html         # Analytics dashboard, trends SVG, settings & print view
-│       ├── enroll.html            # Quality-gated enrollment & roster directory UI
-│       └── recognize.html         # Multi-face canvas HUD, EAR bar & audio chimes
-├── tests/
-│   └── test_visionattend.py       # Isolated unit & Flask API verification suite
-├── data/
-│   ├── faces/                     # Optional local face image datasets
-│   ├── attendance/                # Exported attendance CSV files
-│   └── visionattend.db            # Local SQLite database (auto-initialized/migrated)
-└── models/
-    ├── blaze_face_short_range.tflite
-    └── face_landmarker.task       # MediaPipe Tasks weights
-```
+### 5. Classroom Branch Filters, Analytics & Exports (`/`)
+- **Branch Filter Bar (`All | CSD | CSM | CSE | MECH | ECE`)**: Filters KPI cards, **Arrivals Log**, **Absent Today**, **Enrolled Roster**, **Trends (Last 7 Days)** SVG chart, **Print / Save PDF**, and CSV exports (`Roll No,Name,Branch,Date,Time,Status,Method`, saved as `visionattend_<BRANCH>_<DATE>.csv` when filtered).
+- **Live Branch Breakdown Bar**: Real-time SQLite `present/enrolled` counters per branch.
 
 ---
 
 ## Launching VisionAttend
-
-Use any of the one-command launchers from the project root:
 
 ```powershell
 .\run.ps1
@@ -85,34 +44,15 @@ or
 ```bat
 run.bat
 ```
-Then open **http://127.0.0.1:5000** in your browser. Wait briefly for the navbar badge to turn green (**AI Engine Ready**).
-
----
-
-## Live Demo Walkthrough
-
-1. **Quality-Gated Enrollment (`/enroll`)**:
-   - Enter a member's name (plus optional Member Code & Department) and click **Start Camera**.
-   - Watch the live **Sharpness**, **Lighting**, **Pose Angle**, and **Face Size** meters update in real time. Cover the lens or hold too far away to see automatic quality rejection hints, then capture all 5 poses (or upload a photo).
-2. **Anti-Spoofing Test (`/recognize`)**:
-   - Ensure **Strict Anti-Spoof** is active.
-   - Hold up a printed or smartphone photo of an enrolled member: the HUD confirms identity and stays Amber (`Blink to verify` / `Static! Blink to verify`) without logging attendance.
-   - Step in front of the camera yourself and blink naturally: the EAR bar dips below `0.21` and recovers, the HUD turns Emerald (`Checked In`), plays the confirmation chime, and adds the entry to the live event feed.
-   - Toggle **Fast Kiosk Mode** for instant no-blink check-ins when speed is preferred.
-3. **Check-Out Demo**:
-   - On `/` click **Settings**, verify `Check-Out Cooldown (Seconds)` (default `60s`), and rescan the same person on `/recognize` after the cooldown expires—the HUD turns Cyan (`Checked Out`) and records stay duration.
-4. **Absentee Overrides, Trends & Reports (`/`)**:
-   - Open **Absent Today** to mark a missing member `Present` or `Excused` (tagged `Manual` in Arrivals Log for auditability).
-   - Switch to **Trends (Last 7 Days)** to inspect the offline SVG daily chart.
-   - Click **Export Day CSV**, **Export Range CSV**, or **Print / Save PDF**.
+Open **http://127.0.0.1:5000** once the navbar indicator shows **AI Engine Ready**.
 
 ---
 
 ## CLI Commands
 
 ```powershell
-.\run.ps1 enroll "Alex Morgan" --code EMP-101 --dept Engineering
-.\run.ps1 enroll "Alex Morgan" --image .\data\faces\alex.jpg
+.\run.ps1 enroll "Alex Morgan" --roll-no 22CS101 --branch CSE
+.\run.ps1 enroll "Alex Morgan" --image .\data\faces\alex.jpg --roll-no 22CS101 --branch CSE
 .\run.ps1 recognize
 .\run.ps1 manage list
 .\run.ps1 manage export
@@ -124,7 +64,7 @@ Then open **http://127.0.0.1:5000** in your browser. Wait briefly for the navbar
 
 ## Automated Verification Suite
 
-Run all isolated unit and Flask API tests (uses temporary SQLite files and never modifies `data/visionattend.db`):
+Run syntax compilation and all isolated unit/API tests (uses temporary SQLite databases and never modifies `data/visionattend.db`):
 
 ```powershell
 .\.venv\Scripts\python.exe -m compileall -q main.py src tests

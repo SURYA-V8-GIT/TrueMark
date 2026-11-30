@@ -1,5 +1,5 @@
 """
-Real-time anti-spoofing (liveness detection) for VisionAttend.
+Real-time anti-spoofing (liveness detection) and spatial face-track cache for VisionAttend.
 
 Combines MediaPipe FaceLandmarker Eye Aspect Ratio (EAR) blink detection with
 short-window head-pose micro-movement variance checks so static photos or
@@ -27,6 +27,7 @@ from .config import (
     LIVENESS_VERIFICATION_TTL_SECONDS,
     RECOGNITION_HISTORY_LEN,
     RIGHT_EYE_LANDMARKS,
+    VERIFIED_REEMBED_COOLDOWN_SECONDS,
 )
 
 
@@ -35,6 +36,28 @@ def _landmark_xy(landmark, width: int, height: int) -> tuple[float, float]:
     if hasattr(landmark, "x") and hasattr(landmark, "y"):
         return float(landmark.x) * width, float(landmark.y) * height
     return float(landmark[0]) * width, float(landmark[1]) * height
+
+
+def bbox_iou(
+    box_a: tuple[int, int, int, int],
+    box_b: tuple[int, int, int, int],
+) -> float:
+    """Compute Intersection over Union (IoU) between two `(x1, y1, x2, y2)` boxes."""
+    ax1, ay1, ax2, ay2 = box_a
+    bx1, by1, bx2, by2 = box_b
+    ix1 = max(ax1, bx1)
+    iy1 = max(ay1, by1)
+    ix2 = min(ax2, bx2)
+    iy2 = min(ay2, by2)
+    iw = max(0, ix2 - ix1)
+    ih = max(0, iy2 - iy1)
+    inter = iw * ih
+    if inter <= 0:
+        return 0.0
+    area_a = max(0, ax2 - ax1) * max(0, ay2 - ay1)
+    area_b = max(0, bx2 - bx1) * max(0, by2 - by1)
+    union = area_a + area_b - inter
+    return float(inter / union) if union > 0 else 0.0
 
 
 def compute_eye_aspect_ratio(points: Sequence[Sequence[float]]) -> float:
@@ -87,12 +110,13 @@ class LivenessStatus:
     pose_std: float
     is_static: bool
     liveness_verified: bool
-    status: str  # "verified" | "blink_required" | "static_rejected"
+    status: str
 
 
 @dataclass
 class _FaceTrack:
     track_id: int
+    bbox: tuple[int, int, int, int]
     center: tuple[float, float]
     last_seen_ts: float
     ear_history: deque = field(default_factory=lambda: deque(maxlen=16))
@@ -104,12 +128,17 @@ class _FaceTrack:
     blink_count: int = 0
     last_blink_ts: Optional[float] = None
     last_person_id: Optional[int] = None
+    verified_until_ts: Optional[float] = None
+    verified_person_id: Optional[int] = None
+    verified_person_meta: Optional[dict] = None
+    verified_scan_result: Optional[dict] = None
 
 
 class LivenessVerifier:
     """
     Maintains per-session rolling EAR blink state, short-window pose variance,
-    and per-track identity confirmation queues across up to 5 concurrent faces.
+    per-track confirmation queues, and short post-verification ArcFace skip
+    cooldowns across up to 5 concurrent faces.
     """
 
     def __init__(
@@ -154,8 +183,8 @@ class LivenessVerifier:
         now: Optional[float] = None,
     ) -> int:
         """
-        Associate a detected bounding box with an active spatial track in `session_id`,
-        or allocate a fresh track ID.
+        Associate a detected bounding box with an active spatial track in `session_id`
+        using IoU + center proximity, or allocate a fresh track ID.
         """
         ts = time.monotonic() if now is None else now
         cx = (bbox[0] + bbox[2]) / 2.0
@@ -167,10 +196,15 @@ class LivenessVerifier:
             self._prune_stale_locked(tracks, ts)
 
             best_tid = None
+            best_score = -1.0
             best_dist = float("inf")
             for tid, tr in tracks.items():
+                iou = bbox_iou(bbox, tr.bbox)
                 d = math.hypot(cx - tr.center[0], cy - tr.center[1])
-                if d < max_dist and d < best_dist:
+                if iou >= 0.25 and iou > best_score:
+                    best_score = iou
+                    best_tid = tid
+                elif best_score < 0.25 and d < max_dist and d < best_dist:
                     best_dist = d
                     best_tid = tid
 
@@ -179,10 +213,12 @@ class LivenessVerifier:
                 self._next_track_id += 1
                 tracks[best_tid] = _FaceTrack(
                     track_id=best_tid,
+                    bbox=bbox,
                     center=(cx, cy),
                     last_seen_ts=ts,
                 )
             else:
+                tracks[best_tid].bbox = bbox
                 tracks[best_tid].center = (cx, cy)
                 tracks[best_tid].last_seen_ts = ts
 
@@ -206,7 +242,12 @@ class LivenessVerifier:
             tracks = self._sessions.setdefault(session_id, {})
             tr = tracks.get(track_id)
             if tr is None:
-                tr = _FaceTrack(track_id=track_id, center=(0.0, 0.0), last_seen_ts=ts)
+                tr = _FaceTrack(
+                    track_id=track_id,
+                    bbox=(0, 0, 0, 0),
+                    center=(0.0, 0.0),
+                    last_seen_ts=ts,
+                )
                 tracks[track_id] = tr
             tr.last_seen_ts = ts
 
@@ -255,7 +296,6 @@ class LivenessVerifier:
                 ear_window = list(tr.ear_history)[-LIVENESS_POSE_WINDOW:]
                 ear_std = float(np.std(np.asarray(ear_window, dtype=np.float64)))
 
-            # Flag flat zero-variance static frames (e.g. still photo / frozen replay)
             is_static = (
                 len(tr.pose_history) >= 6
                 and pose_std < self.min_pose_std
@@ -271,12 +311,7 @@ class LivenessVerifier:
                 and not is_static
             )
 
-            if blink_fresh:
-                status = "verified"
-            elif is_static:
-                status = "blink_required"
-            else:
-                status = "blink_required"
+            status = "verified" if blink_fresh else "blink_required"
 
             return LivenessStatus(
                 track_id=track_id,
@@ -295,16 +330,13 @@ class LivenessVerifier:
         session_id: str,
         track_id: int,
         person_id: Optional[int],
-        name: Optional[str],
     ) -> int:
         """
-        Record a recognition candidate vote on `track_id` and return the count of
-        matching votes in the rolling confirmation window. Resets blink verification
-        if the recognized person on this track changes to avoid cross-person carryover.
+        Record a candidate `person_id` vote on `track_id` and return the vote count
+        in the rolling confirmation window. Resets blink token on identity change.
         """
         with self._lock:
-            tracks = self._sessions.get(session_id, {})
-            tr = tracks.get(track_id)
+            tr = self._sessions.get(session_id, {}).get(track_id)
             if tr is None:
                 return 0
             if person_id is None:
@@ -314,9 +346,58 @@ class LivenessVerifier:
             if tr.last_person_id is not None and tr.last_person_id != person_id:
                 tr.candidate_history.clear()
                 tr.last_blink_ts = None
+                tr.verified_until_ts = None
             tr.last_person_id = person_id
-            tr.candidate_history.append(name)
-            return tr.candidate_history.count(name)
+            tr.candidate_history.append(person_id)
+            return tr.candidate_history.count(person_id)
+
+    def get_recent_verification(
+        self,
+        session_id: str,
+        track_id: int,
+        bbox: tuple[int, int, int, int],
+        now: Optional[float] = None,
+    ) -> Optional[dict]:
+        """
+        Return cached verification metadata when `track_id` was recently marked
+        within `VERIFIED_REEMBED_COOLDOWN_SECONDS` and still overlaps `bbox`.
+        """
+        ts = time.monotonic() if now is None else now
+        with self._lock:
+            tr = self._sessions.get(session_id, {}).get(track_id)
+            if tr is None or tr.verified_until_ts is None:
+                return None
+            if ts > tr.verified_until_ts:
+                tr.verified_until_ts = None
+                return None
+            if bbox_iou(tr.bbox, bbox) < 0.35:
+                tr.verified_until_ts = None
+                return None
+            return {
+                "person_id": tr.verified_person_id,
+                "person_meta": tr.verified_person_meta,
+                "scan": tr.verified_scan_result,
+            }
+
+    def mark_track_verified(
+        self,
+        session_id: str,
+        track_id: int,
+        person_id: int,
+        person_meta: dict,
+        scan_result: dict,
+        cooldown_seconds: float = VERIFIED_REEMBED_COOLDOWN_SECONDS,
+        now: Optional[float] = None,
+    ) -> None:
+        """Cache recent verification on `track_id` so ArcFace can skip redundant passes."""
+        ts = time.monotonic() if now is None else now
+        with self._lock:
+            tr = self._sessions.get(session_id, {}).get(track_id)
+            if tr is not None:
+                tr.verified_until_ts = ts + cooldown_seconds
+                tr.verified_person_id = person_id
+                tr.verified_person_meta = dict(person_meta)
+                tr.verified_scan_result = dict(scan_result)
 
     def consume_blink(self, session_id: str, track_id: int) -> None:
         """Clear the active blink verification token for `track_id`."""

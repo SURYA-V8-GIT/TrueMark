@@ -29,20 +29,33 @@ MODELS_DIR = ROOT_DIR / "models"
 DETECTOR_MODEL_PATH = MODELS_DIR / "blaze_face_short_range.tflite"
 LANDMARKER_MODEL_PATH = MODELS_DIR / "face_landmarker.task"
 
+# Valid student branches
+VALID_BRANCHES = ("CSD", "CSM", "CSE", "MECH", "ECE")
+
 # Recognition & attendance tuning
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 5000
 DEDUPE_MINUTES = 5
 MARGIN_RATIO = 0.15
-RECOGNITION_HISTORY_LEN = 6
-RECOGNITION_CONFIRM_COUNT = 4
+RECOGNITION_HISTORY_LEN = 4
+RECOGNITION_CONFIRM_COUNT = 2
+FAST_TRACK_MAX_DISTANCE = 0.42
+FAST_TRACK_MIN_MARGIN = 0.12
+VERIFIED_REEMBED_COOLDOWN_SECONDS = 2.5
 MAX_FACES_PER_FRAME = 5
+
+# Detection & preprocessing tuning
+DETECTION_MAX_WIDTH = 480
+MIN_FACE_WIDTH_PX = 40
+CLAHE_DARK_THRESHOLD = 65.0
+CLAHE_BRIGHT_THRESHOLD = 210.0
+QUALITY_WARN_BLUR_VARIANCE = 25.0
 
 # Liveness / Anti-Spoofing (EAR blink + micro-movement variance)
 LEFT_EYE_LANDMARKS = (33, 160, 158, 133, 153, 144)
 RIGHT_EYE_LANDMARKS = (362, 385, 387, 263, 373, 380)
-EAR_BLINK_LOW = 0.21
-EAR_BLINK_HIGH = 0.25
+EAR_BLINK_LOW = 0.225
+EAR_BLINK_HIGH = 0.245
 EAR_BLINK_MIN_FRAMES = 1
 EAR_BLINK_MAX_FRAMES = 4
 LIVENESS_POSE_WINDOW = 8
@@ -50,18 +63,12 @@ LIVENESS_MIN_POSE_STD = 0.15
 LIVENESS_MIN_EAR_STD = 0.004
 LIVENESS_VERIFICATION_TTL_SECONDS = 12.0
 
-# Enrollment quality gate thresholds (OpenCV)
-QUALITY_MIN_SHARPNESS = 60.0
-QUALITY_MIN_BRIGHTNESS = 45.0
-QUALITY_MAX_BRIGHTNESS = 225.0
-QUALITY_MIN_FACE_RATIO = 0.12
-QUALITY_MIN_FACE_PX = 64
-
 # Default persisted application settings
 DEFAULT_SETTINGS = {
     "work_start_time": "09:30",
     "late_grace_minutes": 15,
     "checkout_cooldown_seconds": 60,
+    "checkout_enabled": False,
     "recognition_threshold": 0.68,
     "liveness_required": True,
 }
@@ -72,20 +79,7 @@ CAPTURE_HEIGHT = 480
 RECOGNITION_EVERY_N_FRAMES = 3
 HOLD_FRAMES_REQUIRED = 8
 
-CSV_HEADERS = [
-    "Person Name",
-    "Member Code",
-    "Department",
-    "Date",
-    "Check-In Time",
-    "Check-Out Time",
-    "Duration (min)",
-    "Status",
-    "Confidence (%)",
-    "Method",
-    "Liveness Verified",
-    "Timestamp",
-]
+CSV_HEADERS = ["Roll No", "Name", "Branch", "Date", "Time", "Status", "Method"]
 
 
 def ensure_directories() -> None:

@@ -16,7 +16,7 @@ from .config import APP_NAME
 
 
 def cmd_list() -> None:
-    """Print all enrolled members with embedding counts and 30-day attendance stats."""
+    """Print all enrolled students with Roll No, Branch, poses, and 30d stats."""
     roster = db.get_roster_with_stats()
     if not roster:
         print(f"[{APP_NAME}] No members enrolled.")
@@ -24,12 +24,12 @@ def cmd_list() -> None:
 
     print(f"\n{APP_NAME} - Enrolled Roster")
     print("=" * 84)
-    print(f"{'Name':<22} {'Code':<12} {'Dept':<14} {'Poses':<7} {'30d %':<8} Last Seen")
+    print(f"{'Name':<22} {'Roll No':<12} {'Branch':<10} {'Poses':<7} {'30d %':<8} Last Seen")
     print("-" * 84)
     for row in roster:
         print(
-            f"{row['name']:<22} {(row['member_code'] or '-'):<12} "
-            f"{(row['department'] or '-'):<14} {row['embedding_count']:<7} "
+            f"{row['name']:<22} {(row['roll_no'] or '-'):<12} "
+            f"{(row['branch'] or '-'):<10} {row['embedding_count']:<7} "
             f"{row['attendance_pct_30d']:<7.1f}% {row['last_seen'] or 'never'}"
         )
 

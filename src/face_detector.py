@@ -1,9 +1,6 @@
 """
-Face detection, landmark/EAR extraction, head-pose estimation, and OpenCV
-enrollment quality checks built on MediaPipe's Tasks API.
-
-Uses Vision Tasks (`FaceDetector` and `FaceLandmarker`) for compatibility with
-modern protobuf releases and direct 3D facial transformation matrix output.
+Face detection, landmark/EAR extraction, CLAHE lighting normalization, head-pose
+estimation, and lightweight enrollment quality checks built on MediaPipe Tasks.
 """
 
 from pathlib import Path
@@ -16,14 +13,14 @@ from mediapipe.tasks.python import vision
 from mediapipe.tasks.python.core.base_options import BaseOptions
 
 from .config import (
+    CLAHE_BRIGHT_THRESHOLD,
+    CLAHE_DARK_THRESHOLD,
+    DETECTION_MAX_WIDTH,
     DETECTOR_MODEL_PATH,
     LANDMARKER_MODEL_PATH,
     MAX_FACES_PER_FRAME,
-    QUALITY_MAX_BRIGHTNESS,
-    QUALITY_MIN_BRIGHTNESS,
-    QUALITY_MIN_FACE_PX,
-    QUALITY_MIN_FACE_RATIO,
-    QUALITY_MIN_SHARPNESS,
+    MIN_FACE_WIDTH_PX,
+    QUALITY_WARN_BLUR_VARIANCE,
 )
 from .liveness import extract_ears_from_landmarks
 
@@ -41,6 +38,38 @@ def _to_mp_image(frame_bgr: np.ndarray) -> mp.Image:
     return mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
 
 
+def _downscale_for_detection(
+    frame_bgr: np.ndarray,
+    max_width: int = DETECTION_MAX_WIDTH,
+) -> tuple[np.ndarray, float]:
+    """Resize `frame_bgr` to at most `max_width` pixels wide for fast MediaPipe inference."""
+    h, w = frame_bgr.shape[:2]
+    if w <= max_width or w <= 0:
+        return frame_bgr, 1.0
+    scale = max_width / float(w)
+    new_h = max(1, int(round(h * scale)))
+    resized = cv2.resize(frame_bgr, (max_width, new_h), interpolation=cv2.INTER_LINEAR)
+    return resized, scale
+
+
+def normalize_lighting_clahe(crop_bgr: np.ndarray) -> tuple[np.ndarray, bool, float]:
+    """
+    Apply CLAHE to the LAB L-channel when a face crop is dim (< 65) or harsh (> 210).
+    Returns `(processed_bgr, clahe_applied, mean_brightness)`.
+    """
+    if crop_bgr is None or crop_bgr.size == 0:
+        return crop_bgr, False, 0.0
+    lab = cv2.cvtColor(crop_bgr, cv2.COLOR_BGR2LAB)
+    l_chan, a_chan, b_chan = cv2.split(lab)
+    mean_l = float(np.mean(l_chan))
+    if mean_l < CLAHE_DARK_THRESHOLD or mean_l > CLAHE_BRIGHT_THRESHOLD:
+        clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
+        l_norm = clahe.apply(l_chan)
+        merged = cv2.merge((l_norm, a_chan, b_chan))
+        return cv2.cvtColor(merged, cv2.COLOR_LAB2BGR), True, mean_l
+    return crop_bgr, False, mean_l
+
+
 def _euler_from_matrix(matrix_raw) -> tuple[float, float, float]:
     """Extract (yaw, pitch, roll) in degrees from a 4x4 facial transform."""
     matrix = np.array(matrix_raw, dtype=np.float64)
@@ -52,7 +81,7 @@ def _euler_from_matrix(matrix_raw) -> tuple[float, float, float]:
 
 
 class FaceDetector:
-    """Detects faces in BGR frames and crops subjects with configurable margin."""
+    """Detects faces quickly on downscaled frames and crops from full resolution."""
 
     def __init__(self, min_detection_confidence: float = 0.6):
         _require_model(DETECTOR_MODEL_PATH)
@@ -69,16 +98,17 @@ class FaceDetector:
         max_faces: int = MAX_FACES_PER_FRAME,
     ) -> list[dict]:
         """
-        Detect up to `max_faces` faces in `frame_bgr`, ordered largest-first.
-
-        Each entry contains `crop`, `bbox` `(x1, y1, x2, y2)`,
-        `raw_bbox` `(rx1, ry1, rx2, ry2)`, and `score`.
+        Detect up to `max_faces` faces in `frame_bgr` (downscaled <= 480px for speed),
+        skipping tiny background noise (< 40px wide), and crop from full-res input.
         """
         if frame_bgr is None or frame_bgr.size == 0:
             return []
 
         h, w = frame_bgr.shape[:2]
-        result = self._detector.detect(_to_mp_image(frame_bgr))
+        small, scale = _downscale_for_detection(frame_bgr, DETECTION_MAX_WIDTH)
+        inv_scale = 1.0 / scale if scale > 0 else 1.0
+
+        result = self._detector.detect(_to_mp_image(small))
         if not result.detections:
             return []
 
@@ -86,21 +116,29 @@ class FaceDetector:
             result.detections,
             key=lambda d: d.bounding_box.width * d.bounding_box.height,
             reverse=True,
-        )[:max_faces]
+        )
 
         faces = []
         for det in detections:
             box = det.bounding_box
-            rx1 = max(0, int(box.origin_x))
-            ry1 = max(0, int(box.origin_y))
-            rx2 = min(w, int(box.origin_x + box.width))
-            ry2 = min(h, int(box.origin_y + box.height))
+            raw_x = box.origin_x * inv_scale
+            raw_y = box.origin_y * inv_scale
+            raw_w = box.width * inv_scale
+            raw_h = box.height * inv_scale
 
-            mx, my = int(box.width * margin), int(box.height * margin)
-            x1 = max(0, box.origin_x - mx)
-            y1 = max(0, box.origin_y - my)
-            x2 = min(w, box.origin_x + box.width + mx)
-            y2 = min(h, box.origin_y + box.height + my)
+            if raw_w < MIN_FACE_WIDTH_PX or raw_h < MIN_FACE_WIDTH_PX:
+                continue
+
+            rx1 = max(0, int(round(raw_x)))
+            ry1 = max(0, int(round(raw_y)))
+            rx2 = min(w, int(round(raw_x + raw_w)))
+            ry2 = min(h, int(round(raw_y + raw_h)))
+
+            mx, my = int(round(raw_w * margin)), int(round(raw_h * margin))
+            x1 = max(0, rx1 - mx)
+            y1 = max(0, ry1 - my)
+            x2 = min(w, rx2 + mx)
+            y2 = min(h, ry2 + my)
 
             if x2 <= x1 or y2 <= y1:
                 continue
@@ -117,11 +155,13 @@ class FaceDetector:
             faces.append(
                 {
                     "crop": crop,
-                    "bbox": (int(x1), int(y1), int(x2), int(y2)),
+                    "bbox": (x1, y1, x2, y2),
                     "raw_bbox": (rx1, ry1, rx2, ry2),
                     "score": score,
                 }
             )
+            if len(faces) >= max_faces:
+                break
         return faces
 
     def detect_and_crop(self, frame_bgr: np.ndarray, margin: float = 0.25):
@@ -157,14 +197,15 @@ class HeadPoseEstimator:
 
     def analyze_all(self, frame_bgr: np.ndarray) -> list[dict]:
         """
-        Analyze all detected faces in `frame_bgr` and return landmark metrics:
-        `pose`, `yaw`, `pitch`, `roll`, `ear`, `left_ear`, `right_ear`, `center`, `bbox`.
+        Analyze all detected faces in `frame_bgr` (downscaled <= 480px for speed)
+        and return landmark metrics mapped to original frame pixel dimensions.
         """
         if frame_bgr is None or frame_bgr.size == 0:
             return []
 
         h, w = frame_bgr.shape[:2]
-        result = self._landmarker.detect(_to_mp_image(frame_bgr))
+        small, _ = _downscale_for_detection(frame_bgr, DETECTION_MAX_WIDTH)
+        result = self._landmarker.detect(_to_mp_image(small))
         if not result.face_landmarks:
             return []
 
@@ -203,7 +244,8 @@ class HeadPoseEstimator:
         """
         Return `(yaw, pitch, roll)` in degrees for the primary face, or `None`.
         """
-        result = self._landmarker.detect(_to_mp_image(frame_bgr))
+        small, _ = _downscale_for_detection(frame_bgr, DETECTION_MAX_WIDTH)
+        result = self._landmarker.detect(_to_mp_image(small))
         if not result.facial_transformation_matrixes:
             return None
         return _euler_from_matrix(result.facial_transformation_matrixes[0])
@@ -253,8 +295,11 @@ def assess_frame_quality(
     pose: Optional[tuple[float, float, float]] = None,
 ) -> dict:
     """
-    Evaluate OpenCV sharpness (Laplacian variance), exposure (mean gray intensity),
-    and face size ratio against enrollment quality thresholds.
+    Lightweight, frictionless enrollment quality telemetry.
+
+    Allows close-up faces and normal webcam lighting (using CLAHE telemetry),
+    only rejecting tiny background noise (< 40px) and issuing a gentle non-blocking
+    warning if severe motion blur (Laplacian variance < 25.0) is detected.
     """
     frame_h, frame_w = frame_bgr.shape[:2]
     gray = cv2.cvtColor(crop_bgr, cv2.COLOR_BGR2GRAY)
@@ -268,25 +313,22 @@ def assess_frame_quality(
     else:
         face_h, face_w = crop_bgr.shape[:2]
 
-    w_ratio = face_w / max(frame_w, 1)
-    h_ratio = face_h / max(frame_h, 1)
-    face_ratio = max(w_ratio, h_ratio)
+    face_ratio = max(face_w / max(frame_w, 1), face_h / max(frame_h, 1))
+    size_ok = face_w >= MIN_FACE_WIDTH_PX and face_h >= MIN_FACE_WIDTH_PX
 
     hints = []
-    size_ok = face_ratio >= QUALITY_MIN_FACE_RATIO and min(face_w, face_h) >= QUALITY_MIN_FACE_PX
+    warnings = []
     if not size_ok:
-        hints.append("Move closer — face too small in frame")
+        hints.append("Face too small (< 40px) — move slightly closer")
 
-    sharpness_ok = sharpness >= QUALITY_MIN_SHARPNESS
+    sharpness_ok = sharpness >= QUALITY_WARN_BLUR_VARIANCE
     if not sharpness_ok:
-        hints.append("Hold still — image too blurry")
+        warnings.append("Motion blur detected — hold steady for sharper embedding")
 
-    if brightness < QUALITY_MIN_BRIGHTNESS:
-        lighting_status = "dark"
-        hints.append("Too dark — move toward light")
-    elif brightness > QUALITY_MAX_BRIGHTNESS:
-        lighting_status = "bright"
-        hints.append("Too bright / backlit")
+    if brightness < CLAHE_DARK_THRESHOLD:
+        lighting_status = "dim_clahe"
+    elif brightness > CLAHE_BRIGHT_THRESHOLD:
+        lighting_status = "harsh_clahe"
     else:
         lighting_status = "ok"
 
@@ -296,10 +338,13 @@ def assess_frame_quality(
         "sharpness_ok": sharpness_ok,
         "brightness": round(brightness, 1),
         "lighting_status": lighting_status,
+        "clahe_applied": lighting_status != "ok",
         "face_ratio": round(face_ratio, 3),
+        "face_width_px": int(face_w),
         "size_ok": size_ok,
         "yaw": round(float(pose[0]), 1) if pose is not None else None,
         "pitch": round(float(pose[1]), 1) if pose is not None else None,
         "roll": round(float(pose[2]), 1) if pose is not None else None,
         "hints": hints,
+        "warnings": warnings,
     }

@@ -14,6 +14,7 @@ from .config import (
     CAPTURE_WIDTH,
     MARGIN_RATIO,
     MAX_FACES_PER_FRAME,
+    RECOGNITION_CONFIRM_COUNT,
     RECOGNITION_EVERY_N_FRAMES,
 )
 from .face_detector import FaceDetector, HeadPoseEstimator, match_landmarks_to_bbox
@@ -41,7 +42,7 @@ def best_match(query_embedding, stored_embeddings):
 
 
 def run_recognition(camera_index: int = 0) -> None:
-    """Start the standalone OpenCV recognition window."""
+    """Start the standalone OpenCV recognition window with privacy-safe HUD."""
     db.init_db()
     if not models_ready():
         download_models()
@@ -118,25 +119,33 @@ def run_recognition(camera_index: int = 0) -> None:
                         )
 
                         if not match.get("matched"):
-                            label = "Unknown"
+                            liveness.push_candidate("cli", track_id, None)
+                            label = "Unrecognized"
                             color = (0, 0, 255)
-                        elif liveness_required and not live.liveness_verified:
-                            label = f"{match['name']} ({match['confidence_pct']:.0f}%) - Blink to verify"
-                            color = (0, 180, 255)
                         else:
-                            scan = db.process_attendance_scan(
-                                match["person_id"],
-                                confidence=match["confidence_pct"],
-                                liveness_verified=live.liveness_verified,
-                                method="face",
-                            )
-                            tag = (
-                                "Checked Out"
-                                if scan["action"] in ("checked_out", "already_checked_out")
-                                else f"Checked In ({scan['status']})"
-                            )
-                            label = f"{match['name']} {match['confidence_pct']:.0f}% [{tag}]"
-                            color = (248, 189, 56) if "Out" in tag else (129, 185, 16)
+                            cnt = liveness.push_candidate("cli", track_id, match["person_id"])
+                            needed = 1 if match.get("fast_track") else RECOGNITION_CONFIRM_COUNT
+                            if cnt < needed:
+                                label = "Scanning..."
+                                color = (0, 180, 255)
+                            elif liveness_required and not live.liveness_verified:
+                                label = "Verifying... Blink to confirm"
+                                color = (0, 180, 255)
+                            else:
+                                scan = db.process_attendance_scan(
+                                    match["person_id"],
+                                    confidence=match["confidence_pct"],
+                                    liveness_verified=live.liveness_verified,
+                                    method="face",
+                                )
+                                tag = (
+                                    "Marked"
+                                    if scan["state"] == "marked"
+                                    else f"Already Marked ({scan['marked_time']})"
+                                )
+                                code_part = f" [{match['roll_no']}]" if match["roll_no"] else ""
+                                label = f"{match['name']}{code_part} - {tag}"
+                                color = (129, 185, 16) if scan["state"] == "marked" else (248, 189, 56)
                         new_overlays.append((bbox, label, color))
                     last_overlays = new_overlays
 

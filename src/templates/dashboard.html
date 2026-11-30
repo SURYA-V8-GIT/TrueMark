@@ -100,7 +100,7 @@
     align-items: flex-end;
     gap: 16px;
     flex-wrap: wrap;
-    margin-bottom: 20px;
+    margin-bottom: 18px;
   }
   .eyebrow {
     font-family: 'JetBrains Mono', Consolas, monospace;
@@ -129,12 +129,68 @@
   .btn-sm { font-size: 11.5px; padding: 5px 10px; border-radius: 7px; }
   .btn-danger-ghost:hover { color: var(--danger); border-color: var(--danger); background: var(--danger-soft); }
 
+  /* Branch Filter + Breakdown Bar */
+  .branch-strip {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 12px 16px;
+    margin-bottom: 18px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .branch-filter-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .branch-filter-btn {
+    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .branch-filter-btn:hover { color: var(--text); border-color: var(--border-hover); }
+  .branch-filter-btn.active {
+    background: var(--cyan-soft);
+    border-color: var(--cyan);
+    color: var(--cyan);
+  }
+  .breakdown-chips {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .breakdown-chip {
+    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-size: 11px;
+    padding: 5px 10px;
+    border-radius: 8px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    cursor: pointer;
+  }
+  .breakdown-chip strong { color: var(--text); }
+  .breakdown-chip.has-present strong { color: var(--emerald); }
+
   /* KPI cards */
   .stats {
     display: grid;
     grid-template-columns: repeat(5, 1fr);
     gap: 14px;
-    margin-bottom: 20px;
+    margin-bottom: 18px;
   }
   @media (max-width: 960px) { .stats { grid-template-columns: repeat(2, 1fr); } }
   @media (max-width: 520px) { .stats { grid-template-columns: 1fr; } }
@@ -195,7 +251,7 @@
     color: var(--text);
     outline: none;
   }
-  .search-input { font-family: inherit; width: 210px; }
+  .search-input { font-family: inherit; width: 220px; }
   .date-input:focus, .search-input:focus, select.mini-select:focus { border-color: var(--cyan); }
 
   /* Tabs */
@@ -317,24 +373,12 @@
     font-size: 13px;
   }
 
-  /* SVG Chart */
-  .chart-wrap {
-    width: 100%;
-    overflow-x: auto;
-    padding: 8px 0;
-  }
-  .chart-legend {
-    display: flex;
-    gap: 16px;
-    flex-wrap: wrap;
-    margin-bottom: 10px;
-    font-size: 12px;
-    color: var(--text-muted);
-  }
+  .chart-wrap { width: 100%; overflow-x: auto; padding: 8px 0; }
+  .chart-legend { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 10px; font-size: 12px; color: var(--text-muted); }
   .legend-item { display: inline-flex; align-items: center; gap: 6px; }
   .legend-swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
 
-  /* Modals / Drawer */
+  /* Modals */
   .modal-backdrop {
     position: fixed; inset: 0; background: rgba(5, 8, 15, 0.78); backdrop-filter: blur(5px);
     display: none; align-items: center; justify-content: center; padding: 20px; z-index: 60;
@@ -354,16 +398,17 @@
     color: var(--text-muted); margin-bottom: 6px;
   }
   .form-group input[type="time"],
-  .form-group input[type="number"] {
+  .form-group input[type="number"],
+  .form-group input[type="text"] {
     width: 100%; padding: 9px 11px; border-radius: 8px;
     border: 1px solid var(--border); background: var(--bg); color: var(--text);
-    font-family: 'JetBrains Mono', Consolas, monospace; font-size: 13px;
+    font-family: inherit; font-size: 13px;
   }
   .form-group input[type="range"] { width: 100%; accent-color: var(--cyan); }
   .switch-row {
     display: flex; justify-content: space-between; align-items: center; gap: 12px;
-    padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg);
-    margin-bottom: 16px;
+    padding: 11px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg);
+    margin-bottom: 12px;
   }
   .switch-title { font-size: 13px; font-weight: 600; display: block; }
   .switch-sub { font-size: 11.5px; color: var(--text-muted); display: block; }
@@ -372,9 +417,24 @@
   .settings-msg { font-family: 'JetBrains Mono', Consolas, monospace; font-size: 12px; min-height: 18px; color: var(--emerald); }
   .settings-msg.error { color: var(--danger); }
 
+  /* Edit Modal Branch Pills */
+  .branch-pills { display: flex; gap: 8px; flex-wrap: wrap; }
+  .branch-pill { position: relative; cursor: pointer; }
+  .branch-pill input[type="radio"] { position: absolute; opacity: 0; pointer-events: none; }
+  .branch-pill span {
+    display: inline-flex; align-items: center; justify-content: center;
+    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-size: 12px; font-weight: 600;
+    padding: 7px 14px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--bg); color: var(--text-muted);
+    transition: all 0.15s ease;
+  }
+  .branch-pill input[type="radio"]:checked + span {
+    background: var(--cyan-soft); border-color: var(--cyan); color: var(--cyan);
+  }
+
   footer.footer { margin-top: 30px; text-align: center; font-size: 12px; color: var(--text-muted); }
 
-  /* Print / PDF Report sheet */
   #print-report { display: none; }
   @media print {
     body { background: #fff !important; color: #0F172A !important; padding: 12px !important; }
@@ -382,9 +442,7 @@
     #print-report { display: block !important; font-family: 'Segoe UI', system-ui, sans-serif; }
     #print-report h1 { font-size: 22px; margin: 0 0 4px; color: #0F172A; }
     #print-report .pr-meta { font-size: 12px; color: #475569; margin-bottom: 16px; }
-    #print-report .pr-kpis {
-      display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 18px;
-    }
+    #print-report .pr-kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 18px; }
     #print-report .pr-kpi { border: 1px solid #CBD5E1; border-radius: 6px; padding: 8px 10px; }
     #print-report .pr-kpi span { display: block; font-size: 10px; text-transform: uppercase; color: #475569; }
     #print-report .pr-kpi strong { font-size: 18px; color: #0F172A; }
@@ -422,7 +480,7 @@
 
   <header class="page-header">
     <div>
-      <span class="eyebrow"><span class="pulse-dot"></span> Real-time biometric analytics</span>
+      <span class="eyebrow"><span class="pulse-dot"></span> Classroom biometric telemetry</span>
       <h1>Attendance Dashboard</h1>
     </div>
     <div class="header-actions">
@@ -433,14 +491,25 @@
     </div>
   </header>
 
+  <div class="branch-strip">
+    <div class="branch-filter-group" id="branch-filter-bar" role="group" aria-label="Filter by branch">
+      <span class="report-label" style="margin-right:4px;">Branch:</span>
+      <button type="button" class="branch-filter-btn active" data-branch="ALL">All</button>
+      {% for br in valid_branches %}
+      <button type="button" class="branch-filter-btn" data-branch="{{ br }}">{{ br }}</button>
+      {% endfor %}
+    </div>
+    <div class="breakdown-chips" id="branch-breakdown-bar" aria-label="Per-branch attendance breakdown"></div>
+  </div>
+
   <section class="stats">
     <div class="stat-card">
       <div class="stat-top">
         <span class="stat-label">Total Enrolled</span>
-        <span class="stat-badge">ROSTER</span>
+        <span class="stat-badge" id="badge-branch">ALL</span>
       </div>
       <div class="stat-value" id="stat-enrolled">0</div>
-      <div class="stat-sub">Registered faces</div>
+      <div class="stat-sub">Registered students</div>
     </div>
     <div class="stat-card">
       <div class="stat-top">
@@ -505,13 +574,13 @@
         Trends (Last 7 Days)
       </button>
     </div>
-    <input type="search" class="search-input" id="table-search" placeholder="Search name, code, dept…" aria-label="Search table">
+    <input type="search" class="search-input" id="table-search" placeholder="Search name, roll no, branch…" aria-label="Search table">
   </div>
 
   <!-- Tab 1: Arrivals Log -->
   <section class="panel tab-panel" id="tab-arrivals">
     <div class="panel-head">
-      <h2>Arrivals &amp; Check-Out Log</h2>
+      <h2>Arrivals Log</h2>
       <span class="mono" id="arrivals-date-label"></span>
     </div>
     <div class="table-wrap" id="arrivals-table-wrap"></div>
@@ -520,7 +589,7 @@
   <!-- Tab 2: Absent Today -->
   <section class="panel tab-panel" id="tab-absent" style="display:none;">
     <div class="panel-head">
-      <h2>Absent Members (No Scan Recorded)</h2>
+      <h2>Absent Students (No Scan Recorded)</h2>
       <span class="mono">Quick manual override logged with audit method = manual</span>
     </div>
     <div class="table-wrap" id="absent-table-wrap"></div>
@@ -530,7 +599,7 @@
   <section class="panel tab-panel" id="tab-roster" style="display:none;">
     <div class="panel-head">
       <h2>Enrolled Roster &amp; 30-Day Consistency</h2>
-      <a href="/enroll" class="btn btn-sm">+ Enroll Member</a>
+      <a href="/enroll" class="btn btn-sm">+ Register Student</a>
     </div>
     <div class="table-wrap" id="roster-table-wrap"></div>
   </section>
@@ -561,9 +630,46 @@
   <div class="pr-kpis" id="pr-kpis"></div>
   <h2>Attendance Records</h2>
   <table id="pr-att-table"></table>
-  <h2>Absent Members</h2>
+  <h2>Absent Students</h2>
   <table id="pr-abs-table"></table>
 </section>
+
+<!-- Edit Member Modal -->
+<div class="modal-backdrop no-print" id="edit-member-modal">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3>Edit Student Details</h3>
+      <button type="button" class="btn btn-sm" id="close-edit-btn">Close</button>
+    </div>
+    <form id="edit-member-form">
+      <input type="hidden" id="edit-person-id">
+      <div class="form-group">
+        <label for="edit-name">Student Name</label>
+        <input type="text" id="edit-name" required>
+      </div>
+      <div class="form-group">
+        <label for="edit-roll-no">Roll No</label>
+        <input type="text" id="edit-roll-no" required style="text-transform:uppercase;">
+      </div>
+      <div class="form-group">
+        <label>Branch</label>
+        <div class="branch-pills" role="radiogroup" aria-label="Edit student branch">
+          {% for br in valid_branches %}
+          <label class="branch-pill">
+            <input type="radio" name="edit-branch" value="{{ br }}">
+            <span>{{ br }}</span>
+          </label>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="settings-msg" id="edit-member-msg"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn" id="cancel-edit-btn">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Changes</button>
+      </div>
+    </form>
+  </div>
+</div>
 
 <!-- Settings Modal -->
 <div class="modal-backdrop no-print" id="settings-modal">
@@ -582,10 +688,6 @@
         <input type="number" id="set-grace" min="0" max="360" required>
       </div>
       <div class="form-group">
-        <label for="set-cooldown">Check-Out Cooldown (Seconds)</label>
-        <input type="number" id="set-cooldown" min="5" max="86400" required>
-      </div>
-      <div class="form-group">
         <label for="set-threshold">
           <span>Match Sensitivity (ArcFace Threshold)</span>
           <span id="set-threshold-val">0.68</span>
@@ -595,9 +697,20 @@
       <div class="switch-row">
         <div>
           <span class="switch-title">Strict Anti-Spoof Mode (Liveness)</span>
-          <span class="switch-sub">Require EAR blink verification before check-in/out</span>
+          <span class="switch-sub">Require EAR blink verification before marking attendance</span>
         </div>
         <input type="checkbox" id="set-liveness" style="width:20px;height:20px;accent-color:#10B981;">
+      </div>
+      <div class="switch-row">
+        <div>
+          <span class="switch-title">Enable Optional Check-Out</span>
+          <span class="switch-sub">Default OFF = strict once-per-day attendance lock</span>
+        </div>
+        <input type="checkbox" id="set-checkout-enabled" style="width:20px;height:20px;accent-color:#38BDF8;">
+      </div>
+      <div class="form-group" id="cooldown-group">
+        <label for="set-cooldown">Check-Out Cooldown (Seconds)</label>
+        <input type="number" id="set-cooldown" min="5" max="86400" required>
       </div>
       <div class="settings-msg" id="settings-msg"></div>
       <div class="modal-actions">
@@ -622,6 +735,7 @@
 
 <script>
 let activeTab = 'arrivals';
+let activeBranch = 'ALL';
 let cachedArrivals = [];
 let cachedAbsent = [];
 let cachedRoster = [];
@@ -669,6 +783,10 @@ function escapeHtml(str) {
   return div.innerHTML;
 }
 
+function branchParam() {
+  return activeBranch && activeBranch !== 'ALL' ? `&branch=${encodeURIComponent(activeBranch)}` : '';
+}
+
 async function pollHealth() {
   try {
     const res = await fetch('/api/health');
@@ -706,10 +824,40 @@ document.getElementById('confirm-ok-btn').addEventListener('click', async () => 
   if (cb) await cb();
 });
 
+// ---- Branch Filter & Breakdown ----
+function setActiveBranch(branch) {
+  activeBranch = branch;
+  document.querySelectorAll('.branch-filter-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.branch === branch);
+  });
+  document.getElementById('badge-branch').textContent = branch;
+  refreshAll();
+}
+
+document.querySelectorAll('.branch-filter-btn').forEach(btn => {
+  btn.addEventListener('click', () => setActiveBranch(btn.dataset.branch));
+});
+
+function renderBranchBreakdown(breakdown) {
+  const bar = document.getElementById('branch-breakdown-bar');
+  if (!breakdown || breakdown.length === 0) {
+    bar.innerHTML = '';
+    return;
+  }
+  bar.innerHTML = breakdown.map(b => `
+    <button type="button" class="breakdown-chip ${b.present > 0 ? 'has-present' : ''}" data-branch="${escapeHtml(b.branch)}">
+      ${escapeHtml(b.branch)}: <strong>${b.present}/${b.enrolled}</strong>
+    </button>
+  `).join('');
+  bar.querySelectorAll('.breakdown-chip').forEach(chip => {
+    chip.addEventListener('click', () => setActiveBranch(chip.dataset.branch));
+  });
+}
+
 // ---- Data Loaders ----
 async function refreshSummary() {
   const date = document.getElementById('date-picker').value || localDateIso();
-  const res = await fetch(`/api/summary?date=${encodeURIComponent(date)}`);
+  const res = await fetch(`/api/summary?date=${encodeURIComponent(date)}${branchParam()}`);
   const data = await res.json();
   cachedSummary = data;
 
@@ -721,12 +869,14 @@ async function refreshSummary() {
   document.getElementById('stat-excused-sub').textContent = `${data.excused_today} excused`;
   document.getElementById('stat-rate').textContent = `${data.attendance_rate_pct}%`;
   document.getElementById('last-scan').textContent = data.last_scan ? formatTime(data.last_scan) : '—';
+  renderBranchBreakdown(data.branch_breakdown);
 }
 
 async function refreshArrivals() {
   const date = document.getElementById('date-picker').value || localDateIso();
-  document.getElementById('arrivals-date-label').textContent = date;
-  const res = await fetch(`/api/attendance?date=${encodeURIComponent(date)}`);
+  document.getElementById('arrivals-date-label').textContent =
+    activeBranch === 'ALL' ? date : `${date} · ${activeBranch}`;
+  const res = await fetch(`/api/attendance?date=${encodeURIComponent(date)}${branchParam()}`);
   cachedArrivals = await res.json();
   document.getElementById('count-arrivals').textContent = String(cachedArrivals.length);
   renderArrivals();
@@ -734,14 +884,15 @@ async function refreshArrivals() {
 
 async function refreshAbsent() {
   const date = document.getElementById('date-picker').value || localDateIso();
-  const res = await fetch(`/api/attendance/absent?date=${encodeURIComponent(date)}`);
+  const res = await fetch(`/api/attendance/absent?date=${encodeURIComponent(date)}${branchParam()}`);
   cachedAbsent = await res.json();
   document.getElementById('count-absent').textContent = String(cachedAbsent.length);
   renderAbsent();
 }
 
 async function refreshRoster() {
-  const res = await fetch('/api/roster');
+  const q = activeBranch !== 'ALL' ? `?branch=${encodeURIComponent(activeBranch)}` : '';
+  const res = await fetch(`/api/roster${q}`);
   cachedRoster = await res.json();
   document.getElementById('count-roster').textContent = String(cachedRoster.length);
   renderRoster();
@@ -749,7 +900,7 @@ async function refreshRoster() {
 
 async function refreshTrends() {
   const date = document.getElementById('date-picker').value || localDateIso();
-  const res = await fetch(`/api/attendance/trends?days=7&end=${encodeURIComponent(date)}`);
+  const res = await fetch(`/api/attendance/trends?days=7&end=${encodeURIComponent(date)}${branchParam()}`);
   cachedTrends = await res.json();
   renderTrends();
 }
@@ -778,15 +929,15 @@ function renderArrivals() {
   const rows = q
     ? cachedArrivals.filter(r =>
         r.name.toLowerCase().includes(q) ||
-        (r.member_code || '').toLowerCase().includes(q) ||
-        (r.department || '').toLowerCase().includes(q) ||
+        (r.roll_no || '').toLowerCase().includes(q) ||
+        (r.branch || '').toLowerCase().includes(q) ||
         (r.status || '').toLowerCase().includes(q) ||
         (r.method || '').toLowerCase().includes(q)
       )
     : cachedArrivals;
 
   if (cachedArrivals.length === 0) {
-    wrap.innerHTML = '<div class="empty-state">No arrivals logged for this date yet.</div>';
+    wrap.innerHTML = '<div class="empty-state">No arrivals logged for this selection yet.</div>';
     return;
   }
   if (rows.length === 0) {
@@ -798,13 +949,13 @@ function renderArrivals() {
     <table class="data-table">
       <thead>
         <tr>
-          <th>Member</th>
+          <th>Student</th>
+          <th>Roll No</th>
+          <th>Branch</th>
           <th>Status</th>
-          <th>Check-In</th>
-          <th>Check-Out</th>
-          <th>Duration</th>
+          <th>Time</th>
           <th>Confidence</th>
-          <th>Audit Method</th>
+          <th>Method</th>
           <th>Actions</th>
         </tr>
       </thead>
@@ -814,19 +965,16 @@ function renderArrivals() {
             <td>
               <div class="person-cell">
                 <span class="avatar">${escapeHtml(initials(r.name))}</span>
-                <div>
-                  <span class="person-name">${escapeHtml(r.name)}</span>
-                  <span class="person-meta">${escapeHtml([r.member_code, r.department].filter(Boolean).join(' · ') || 'Member')}</span>
-                </div>
+                <span class="person-name">${escapeHtml(r.name)}</span>
               </div>
             </td>
+            <td class="mono">${escapeHtml(r.roll_no || '—')}</td>
+            <td><span class="pill">${escapeHtml(r.branch || '—')}</span></td>
             <td>
               <span class="pill ${statusPillClass(r.status)}">${escapeHtml(r.status)}</span>
               ${r.check_out_time ? '<span class="pill checkout" style="margin-left:4px;">Checked Out</span>' : ''}
             </td>
             <td class="mono">${formatTime(r.check_in_time)}</td>
-            <td class="mono">${r.check_out_time ? formatTime(r.check_out_time) : '—'}</td>
-            <td class="mono">${r.duration_minutes != null ? r.duration_minutes + 'm' : '—'}</td>
             <td class="mono">${r.confidence != null ? r.confidence + '%' : '—'}</td>
             <td>
               <span class="pill ${r.method === 'manual' ? 'manual' : 'face'}">
@@ -862,7 +1010,7 @@ function renderArrivals() {
     tr.querySelector('.del-att-btn').addEventListener('click', () => {
       openConfirmModal(
         'Delete Attendance Record',
-        'Remove this attendance log entry? The member will appear in Absent Today until checked in again.',
+        'Remove this attendance log entry? The student will appear in Absent Today until marked again.',
         async () => {
           await fetch(`/api/attendance/${id}`, { method: 'DELETE' });
           refreshAll();
@@ -878,17 +1026,17 @@ function renderAbsent() {
   const rows = q
     ? cachedAbsent.filter(r =>
         r.name.toLowerCase().includes(q) ||
-        (r.member_code || '').toLowerCase().includes(q) ||
-        (r.department || '').toLowerCase().includes(q)
+        (r.roll_no || '').toLowerCase().includes(q) ||
+        (r.branch || '').toLowerCase().includes(q)
       )
     : cachedAbsent;
 
   if (cachedAbsent.length === 0) {
-    wrap.innerHTML = '<div class="empty-state">All enrolled members have a recorded entry for this date.</div>';
+    wrap.innerHTML = '<div class="empty-state">All enrolled students have a recorded entry for this selection.</div>';
     return;
   }
   if (rows.length === 0) {
-    wrap.innerHTML = '<div class="empty-state">No absent members match your filter.</div>';
+    wrap.innerHTML = '<div class="empty-state">No absent students match your filter.</div>';
     return;
   }
 
@@ -896,9 +1044,9 @@ function renderAbsent() {
     <table class="data-table">
       <thead>
         <tr>
-          <th>Member</th>
-          <th>Code</th>
-          <th>Department</th>
+          <th>Student</th>
+          <th>Roll No</th>
+          <th>Branch</th>
           <th>Poses</th>
           <th>Quick Manual Override</th>
         </tr>
@@ -912,8 +1060,8 @@ function renderAbsent() {
                 <span class="person-name">${escapeHtml(r.name)}</span>
               </div>
             </td>
-            <td class="mono">${escapeHtml(r.member_code || '—')}</td>
-            <td class="mono">${escapeHtml(r.department || '—')}</td>
+            <td class="mono">${escapeHtml(r.roll_no || '—')}</td>
+            <td><span class="pill">${escapeHtml(r.branch || '—')}</span></td>
             <td class="mono">${r.embedding_count} pose${r.embedding_count === 1 ? '' : 's'}</td>
             <td>
               <div class="actions-cell">
@@ -950,17 +1098,17 @@ function renderRoster() {
   const rows = q
     ? cachedRoster.filter(r =>
         r.name.toLowerCase().includes(q) ||
-        (r.member_code || '').toLowerCase().includes(q) ||
-        (r.department || '').toLowerCase().includes(q)
+        (r.roll_no || '').toLowerCase().includes(q) ||
+        (r.branch || '').toLowerCase().includes(q)
       )
     : cachedRoster;
 
   if (cachedRoster.length === 0) {
-    wrap.innerHTML = '<div class="empty-state">No members enrolled yet. Visit Enroll &amp; Manage to register faces.</div>';
+    wrap.innerHTML = '<div class="empty-state">No students enrolled for this branch yet.</div>';
     return;
   }
   if (rows.length === 0) {
-    wrap.innerHTML = '<div class="empty-state">No matching members found.</div>';
+    wrap.innerHTML = '<div class="empty-state">No matching students found.</div>';
     return;
   }
 
@@ -968,26 +1116,29 @@ function renderRoster() {
     <table class="data-table">
       <thead>
         <tr>
-          <th>Member</th>
+          <th>Student</th>
+          <th>Roll No</th>
+          <th>Branch</th>
           <th>Today</th>
           <th>Poses</th>
           <th>30d Attendance</th>
-          <th>Last Seen</th>
-          <th>Action</th>
+          <th>Actions</th>
         </tr>
       </thead>
       <tbody>
         ${rows.map(r => `
-          <tr>
+          <tr data-pid="${r.id}">
             <td>
               <div class="person-cell">
                 <span class="avatar">${escapeHtml(initials(r.name))}</span>
                 <div>
                   <span class="person-name">${escapeHtml(r.name)}</span>
-                  <span class="person-meta">${escapeHtml([r.member_code, r.department].filter(Boolean).join(' · ') || 'Enrolled')}</span>
+                  <span class="person-meta">Last seen: ${timeAgo(r.last_seen)}</span>
                 </div>
               </div>
             </td>
+            <td class="mono">${escapeHtml(r.roll_no || '—')}</td>
+            <td><span class="pill">${escapeHtml(r.branch || '—')}</span></td>
             <td>
               <span class="pill ${r.status_today === 'Present' ? 'present' : (r.status_today === 'Late' ? 'late' : (r.status_today === 'Excused' ? 'excused' : ''))}">
                 ${escapeHtml(r.checked_out_today ? 'Checked Out' : r.status_today)}
@@ -995,9 +1146,11 @@ function renderRoster() {
             </td>
             <td><span class="pill">${r.embedding_count} pose${r.embedding_count === 1 ? '' : 's'}</span></td>
             <td class="mono">${r.attendance_pct_30d}% (${r.attended_days_30d}/${r.tracked_days_30d}d)</td>
-            <td class="mono">${timeAgo(r.last_seen)}</td>
             <td>
-              <button type="button" class="btn btn-sm btn-danger-ghost del-member-btn" data-name="${escapeHtml(r.name)}">Delete</button>
+              <div class="actions-cell">
+                <button type="button" class="btn btn-sm edit-member-btn" data-pid="${r.id}">Edit</button>
+                <button type="button" class="btn btn-sm btn-danger-ghost del-member-btn" data-name="${escapeHtml(r.name)}">Delete</button>
+              </div>
             </td>
           </tr>
         `).join('')}
@@ -1005,11 +1158,19 @@ function renderRoster() {
     </table>
   `;
 
+  wrap.querySelectorAll('.edit-member-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const pid = Number(btn.dataset.pid);
+      const member = cachedRoster.find(m => m.id === pid);
+      if (member) openEditMemberModal(member);
+    });
+  });
+
   wrap.querySelectorAll('.del-member-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       const targetName = btn.dataset.name;
       openConfirmModal(
-        'Delete Enrolled Member',
+        'Delete Enrolled Student',
         `Delete "${targetName}"? This permanently deletes their face embeddings and attendance history.`,
         async () => {
           await fetch(`/api/people/${encodeURIComponent(targetName)}`, { method: 'DELETE' });
@@ -1112,6 +1273,56 @@ function renderTrends() {
   `;
 }
 
+// ---- Edit Member Modal ----
+const editModal = document.getElementById('edit-member-modal');
+const editMsg = document.getElementById('edit-member-msg');
+const editRollInput = document.getElementById('edit-roll-no');
+editRollInput.addEventListener('input', () => { editRollInput.value = editRollInput.value.toUpperCase(); });
+
+function openEditMemberModal(member) {
+  document.getElementById('edit-person-id').value = member.id;
+  document.getElementById('edit-name').value = member.name;
+  editRollInput.value = (member.roll_no || '').toUpperCase();
+  document.querySelectorAll('input[name="edit-branch"]').forEach(radio => {
+    radio.checked = radio.value === (member.branch || '');
+  });
+  editMsg.textContent = '';
+  editMsg.className = 'settings-msg';
+  editModal.classList.add('open');
+}
+
+function closeEditModal() { editModal.classList.remove('open'); }
+document.getElementById('close-edit-btn').addEventListener('click', closeEditModal);
+document.getElementById('cancel-edit-btn').addEventListener('click', closeEditModal);
+
+document.getElementById('edit-member-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const personId = Number(document.getElementById('edit-person-id').value);
+  const checkedBranch = document.querySelector('input[name="edit-branch"]:checked');
+  const payload = {
+    name: document.getElementById('edit-name').value.trim(),
+    roll_no: editRollInput.value.trim().toUpperCase(),
+    branch: checkedBranch ? checkedBranch.value : '',
+  };
+  editMsg.textContent = 'Saving…';
+  editMsg.className = 'settings-msg';
+
+  const res = await fetch(`/api/roster/${personId}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json();
+  if (data.ok) {
+    editMsg.textContent = 'Updated!';
+    refreshAll();
+    setTimeout(closeEditModal, 350);
+  } else {
+    editMsg.textContent = data.error || 'Could not update student.';
+    editMsg.className = 'settings-msg error';
+  }
+});
+
 // ---- Tabs ----
 function setActiveTab(tabName) {
   activeTab = tabName;
@@ -1133,9 +1344,14 @@ const settingsModal = document.getElementById('settings-modal');
 const threshRange = document.getElementById('set-threshold');
 const threshVal = document.getElementById('set-threshold-val');
 const settingsMsg = document.getElementById('settings-msg');
+const checkoutEnabledChk = document.getElementById('set-checkout-enabled');
+const cooldownGroup = document.getElementById('cooldown-group');
 
 threshRange.addEventListener('input', () => {
   threshVal.textContent = Number(threshRange.value).toFixed(2);
+});
+checkoutEnabledChk.addEventListener('change', () => {
+  cooldownGroup.style.opacity = checkoutEnabledChk.checked ? '1' : '0.5';
 });
 
 async function openSettingsModal() {
@@ -1146,6 +1362,8 @@ async function openSettingsModal() {
   threshRange.value = cachedSettings.recognition_threshold;
   threshVal.textContent = Number(cachedSettings.recognition_threshold).toFixed(2);
   document.getElementById('set-liveness').checked = Boolean(cachedSettings.liveness_required);
+  checkoutEnabledChk.checked = Boolean(cachedSettings.checkout_enabled);
+  cooldownGroup.style.opacity = checkoutEnabledChk.checked ? '1' : '0.5';
   settingsMsg.textContent = '';
   settingsMsg.className = 'settings-msg';
   settingsModal.classList.add('open');
@@ -1164,6 +1382,7 @@ document.getElementById('settings-form').addEventListener('submit', async (e) =>
     work_start_time: document.getElementById('set-start-time').value,
     late_grace_minutes: Number(document.getElementById('set-grace').value),
     checkout_cooldown_seconds: Number(document.getElementById('set-cooldown').value),
+    checkout_enabled: checkoutEnabledChk.checked,
     recognition_threshold: Number(threshRange.value),
     liveness_required: document.getElementById('set-liveness').checked,
   };
@@ -1178,7 +1397,7 @@ document.getElementById('settings-form').addEventListener('submit', async (e) =>
     document.getElementById('stat-cutoff-sub').textContent =
       `Start ${cachedSettings.work_start_time} (+${cachedSettings.late_grace_minutes}m)`;
     settingsMsg.textContent = 'Settings saved!';
-    setTimeout(closeSettingsModal, 450);
+    setTimeout(closeSettingsModal, 400);
   } else {
     settingsMsg.textContent = data.error || 'Could not save settings.';
     settingsMsg.className = 'settings-msg error';
@@ -1190,7 +1409,7 @@ document.getElementById('print-report-btn').addEventListener('click', () => {
   const date = document.getElementById('date-picker').value || localDateIso();
   const s = cachedSummary || { enrolled: 0, present_today: 0, late_today: 0, absent_today: 0, attendance_rate_pct: 0 };
   document.getElementById('pr-meta').textContent =
-    `Report Date: ${date} · Generated: ${new Date().toLocaleString()}`;
+    `Date: ${date} · Branch: ${activeBranch} · Generated: ${new Date().toLocaleString()}`;
   document.getElementById('pr-kpis').innerHTML = `
     <div class="pr-kpi"><span>Enrolled</span><strong>${s.enrolled}</strong></div>
     <div class="pr-kpi"><span>Present</span><strong>${s.present_today}</strong></div>
@@ -1200,19 +1419,17 @@ document.getElementById('print-report-btn').addEventListener('click', () => {
   `;
 
   document.getElementById('pr-att-table').innerHTML = `
-    <thead><tr><th>Name</th><th>Code</th><th>Department</th><th>Status</th><th>Check-In</th><th>Check-Out</th><th>Duration</th><th>Method</th></tr></thead>
+    <thead><tr><th>Roll No</th><th>Name</th><th>Branch</th><th>Status</th><th>Time</th><th>Method</th></tr></thead>
     <tbody>
       ${cachedArrivals.length === 0
-        ? '<tr><td colspan="8">No attendance entries recorded for this date.</td></tr>'
+        ? '<tr><td colspan="6">No attendance entries recorded for this selection.</td></tr>'
         : cachedArrivals.map(r => `
           <tr>
+            <td>${escapeHtml(r.roll_no || '—')}</td>
             <td>${escapeHtml(r.name)}</td>
-            <td>${escapeHtml(r.member_code || '—')}</td>
-            <td>${escapeHtml(r.department || '—')}</td>
+            <td>${escapeHtml(r.branch || '—')}</td>
             <td>${escapeHtml(r.status)}</td>
             <td>${formatTime(r.check_in_time)}</td>
-            <td>${r.check_out_time ? formatTime(r.check_out_time) : '—'}</td>
-            <td>${r.duration_minutes != null ? r.duration_minutes + 'm' : '—'}</td>
             <td>${escapeHtml(r.method)}</td>
           </tr>
         `).join('')}
@@ -1220,15 +1437,15 @@ document.getElementById('print-report-btn').addEventListener('click', () => {
   `;
 
   document.getElementById('pr-abs-table').innerHTML = `
-    <thead><tr><th>Name</th><th>Code</th><th>Department</th></tr></thead>
+    <thead><tr><th>Roll No</th><th>Name</th><th>Branch</th></tr></thead>
     <tbody>
       ${cachedAbsent.length === 0
-        ? '<tr><td colspan="3">No absent members for this date.</td></tr>'
+        ? '<tr><td colspan="3">No absent students for this selection.</td></tr>'
         : cachedAbsent.map(r => `
           <tr>
+            <td>${escapeHtml(r.roll_no || '—')}</td>
             <td>${escapeHtml(r.name)}</td>
-            <td>${escapeHtml(r.member_code || '—')}</td>
-            <td>${escapeHtml(r.department || '—')}</td>
+            <td>${escapeHtml(r.branch || '—')}</td>
           </tr>
         `).join('')}
     </tbody>
@@ -1240,13 +1457,13 @@ document.getElementById('print-report-btn').addEventListener('click', () => {
 // ---- Exports & Polling ----
 document.getElementById('export-csv-btn').addEventListener('click', () => {
   const date = document.getElementById('date-picker').value || localDateIso();
-  window.location.href = `/api/attendance/export?date=${encodeURIComponent(date)}`;
+  window.location.href = `/api/attendance/export?date=${encodeURIComponent(date)}${branchParam()}`;
 });
 
 document.getElementById('export-range-btn').addEventListener('click', () => {
   const start = document.getElementById('range-start').value || localDateIso(-6);
   const end = document.getElementById('range-end').value || localDateIso();
-  window.location.href = `/api/attendance/export?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`;
+  window.location.href = `/api/attendance/export?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}${branchParam()}`;
 });
 
 document.getElementById('date-picker').value = localDateIso();

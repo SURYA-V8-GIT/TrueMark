@@ -1,11 +1,12 @@
 """
 Guided OpenCV webcam enrollment and image-file enrollment for VisionAttend.
 
-Walks a member through a five-pose capture sequence (straight, left, right,
-chin up, chin down), verifying head orientation and OpenCV image quality before
-computing and storing each ArcFace embedding.
+Walks a student through a five-pose capture sequence (straight, left, right,
+chin up, chin down), verifying head orientation before computing and storing
+each ArcFace embedding. Supports `--roll-no` and `--branch`.
 """
 
+import argparse
 import sys
 import time
 from pathlib import Path
@@ -14,17 +15,17 @@ import cv2
 
 from . import database as db
 from .camera import CameraUnavailableError, open_camera
-from .config import APP_NAME, HOLD_FRAMES_REQUIRED
+from .config import APP_NAME, HOLD_FRAMES_REQUIRED, VALID_BRANCHES
 from .face_detector import FaceDetector, HeadPoseEstimator, assess_frame_quality
 from .face_embedder import get_embedding
 from .model_loader import download_models, models_ready
 
 POSE_SEQUENCE = [
-    ("straight", "Look straight at the camera", lambda yaw, pitch: abs(yaw) < 10 and abs(pitch) < 10),
-    ("left", "Turn your head slightly LEFT", lambda yaw, pitch: yaw < -15),
-    ("right", "Turn your head slightly RIGHT", lambda yaw, pitch: yaw > 15),
-    ("chin_up", "Tilt your chin UP slightly", lambda yaw, pitch: pitch < -10),
-    ("chin_down", "Tilt your chin DOWN slightly", lambda yaw, pitch: pitch > 10),
+    ("straight", "Look straight at the camera", lambda yaw, pitch: abs(yaw) < 12 and abs(pitch) < 12),
+    ("left", "Turn your head slightly LEFT", lambda yaw, pitch: yaw < -12),
+    ("right", "Turn your head slightly RIGHT", lambda yaw, pitch: yaw > 12),
+    ("chin_up", "Tilt your chin UP slightly", lambda yaw, pitch: pitch < -8),
+    ("chin_down", "Tilt your chin DOWN slightly", lambda yaw, pitch: pitch > 8),
 ]
 
 WINDOW_TITLE = f"{APP_NAME} - Guided Enrollment"
@@ -33,13 +34,21 @@ WINDOW_TITLE = f"{APP_NAME} - Guided Enrollment"
 def enroll_webcam(
     name: str,
     camera_index: int = 0,
+    roll_no: str = "",
+    branch: str = "",
     member_code: str = "",
     department: str = "",
 ) -> bool:
     """Run interactive webcam enrollment for `name`."""
     name = name.strip()
     if not name:
-        print("Error: Member name cannot be empty.")
+        print("Error: Student name cannot be empty.")
+        return False
+
+    eff_roll = db.normalize_roll_no(roll_no or member_code)
+    eff_branch = db.normalize_branch(branch or department)
+    if eff_branch and eff_branch not in VALID_BRANCHES:
+        print(f"Error: Branch must be one of {', '.join(VALID_BRANCHES)}.")
         return False
 
     db.init_db()
@@ -47,16 +56,25 @@ def enroll_webcam(
         download_models()
 
     try:
+        person_id = db.add_person(name, roll_no=eff_roll, branch=eff_branch)
+    except ValueError as exc:
+        print(f"Error: {exc}")
+        return False
+
+    try:
         cap = open_camera(index=camera_index)
     except CameraUnavailableError as exc:
         print(f"\n[{APP_NAME}] {exc}")
         return False
 
-    person_id = db.add_person(name, member_code=member_code, department=department)
     detector = FaceDetector()
     pose_estimator = HeadPoseEstimator()
 
-    print(f"[{APP_NAME}] Enrolling '{name}'. Follow the on-screen prompts. Press 'q' to abort.\n")
+    print(
+        f"[{APP_NAME}] Enrolling '{name}'"
+        + (f" ({eff_roll} / {eff_branch})" if eff_roll or eff_branch else "")
+        + ". Follow the on-screen prompts. Press 'q' to abort.\n"
+    )
 
     pose_index = 0
     hold_count = 0
@@ -112,13 +130,11 @@ def enroll_webcam(
                         embedding = get_embedding(face["crop"])
                         db.add_embedding(person_id, embedding, pose_label=pose_label)
                         captured += 1
-                        print(
-                            f"  Captured pose '{pose_label}' ({captured}/{len(POSE_SEQUENCE)}) "
-                            f"[sharpness={quality['sharpness']}, light={quality['brightness']}]"
-                        )
+                        warn_txt = f" [note: {quality['warnings'][0]}]" if quality["warnings"] else ""
+                        print(f"  Captured pose '{pose_label}' ({captured}/{len(POSE_SEQUENCE)}){warn_txt}")
                         pose_index += 1
                         hold_count = 0
-                        time.sleep(0.6)
+                        time.sleep(0.4)
                     else:
                         hold_count = 0
                         cv2.putText(
@@ -153,13 +169,21 @@ def enroll_image(
     name: str,
     image_path: Path,
     pose_label: str = "straight",
+    roll_no: str = "",
+    branch: str = "",
     member_code: str = "",
     department: str = "",
 ) -> bool:
     """Enroll a single face image from disk into VisionAttend."""
     name = name.strip()
     if not name:
-        print("Error: Member name cannot be empty.")
+        print("Error: Student name cannot be empty.")
+        return False
+
+    eff_roll = db.normalize_roll_no(roll_no or member_code)
+    eff_branch = db.normalize_branch(branch or department)
+    if eff_branch and eff_branch not in VALID_BRANCHES:
+        print(f"Error: Branch must be one of {', '.join(VALID_BRANCHES)}.")
         return False
 
     if not image_path.exists():
@@ -187,19 +211,47 @@ def enroll_image(
 
     face = faces[0]
     quality = assess_frame_quality(frame, face["crop"], raw_bbox=face["raw_bbox"])
-    if not quality["passed"]:
-        print(f"[{APP_NAME}] Quality note for {image_path.name}: {'; '.join(quality['hints'])}")
+    if quality["warnings"]:
+        print(f"[{APP_NAME}] Quality note for {image_path.name}: {'; '.join(quality['warnings'])}")
 
-    person_id = db.add_person(name, member_code=member_code, department=department)
+    try:
+        person_id = db.add_person(name, roll_no=eff_roll, branch=eff_branch)
+    except ValueError as exc:
+        print(f"Error: {exc}")
+        return False
+
     embedding = get_embedding(face["crop"])
     db.add_embedding(person_id, embedding, pose_label=pose_label)
     print(f"[{APP_NAME}] Enrolled '{name}' from {image_path.name} (pose='{pose_label}').")
     return True
 
 
+def _parse_cli(argv: list[str]):
+    parser = argparse.ArgumentParser(description="VisionAttend Enrollment CLI")
+    parser.add_argument("name", help="Student full name")
+    parser.add_argument("--image", type=Path, default=None, help="Optional image path")
+    parser.add_argument("--pose", default="straight", help="Pose label for --image")
+    parser.add_argument("--roll-no", "--code", dest="roll_no", default="", help="Student Roll No")
+    parser.add_argument("--branch", "--dept", dest="branch", default="", help="Branch (CSD, CSM, CSE, MECH, ECE)")
+    parser.add_argument("--camera", type=int, default=0, help="Webcam index")
+    return parser.parse_args(argv)
+
+
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        print('Usage: python main.py enroll "Full Name"')
-        sys.exit(1)
-    success = enroll_webcam(sys.argv[1])
+    args = _parse_cli(sys.argv[1:])
+    if args.image is not None:
+        success = enroll_image(
+            args.name,
+            args.image,
+            pose_label=args.pose,
+            roll_no=args.roll_no,
+            branch=args.branch,
+        )
+    else:
+        success = enroll_webcam(
+            args.name,
+            camera_index=args.camera,
+            roll_no=args.roll_no,
+            branch=args.branch,
+        )
     sys.exit(0 if success else 1)

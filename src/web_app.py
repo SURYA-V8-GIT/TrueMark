@@ -3,35 +3,36 @@ VisionAttend Flask web server and REST API.
 
 Pages:
     GET /                     -> Live attendance analytics dashboard
-    GET /enroll               -> Quality-gated enrollment & roster management
-    GET /recognize            -> Multi-face live recognition HUD & anti-spoofing
+    GET /enroll               -> Student enrollment & roster management
+    GET /recognize            -> Privacy-first multi-face live HUD & anti-spoofing
 
 API Endpoints:
     GET    /api/health                -> Health, startup warm-up & model readiness
-    GET    /api/summary               -> Daily attendance KPI counts & rates
-    GET    /api/attendance            -> ?date=YYYY-MM-DD full arrival/checkout log
-    GET    /api/attendance/absent     -> ?date=YYYY-MM-DD absent enrolled members
+    GET    /api/summary               -> Branch-filtered daily KPIs & branch breakdown
+    GET    /api/attendance            -> ?date=...&branch=... arrival log
+    GET    /api/attendance/absent     -> ?date=...&branch=... absent students
     POST   /api/attendance/manual     -> Manual Present/Excused/Late admin override
     PUT    /api/attendance/<id>       -> Update attendance status
     DELETE /api/attendance/<id>       -> Delete attendance record
-    GET    /api/attendance/trends     -> ?days=7 daily Present/Late/Absent breakdown
-    GET    /api/attendance/export     -> CSV export (?date=... or ?start=...&end=...)
-    GET    /api/settings              -> Read persisted attendance/liveness settings
+    GET    /api/attendance/trends     -> ?days=7&branch=... daily breakdown
+    GET    /api/attendance/export     -> CSV export (?date=... or ?start=...&end=...&branch=...)
+    GET    /api/settings              -> Read persisted settings
     PUT    /api/settings              -> Update persisted settings
-    GET    /api/roster                -> Enrolled members with 30d attendance stats
+    GET    /api/roster                -> ?branch=... enrolled students with 30d stats
+    PUT    /api/roster/<person_id>    -> Edit student Name, Roll No, Branch
     POST   /api/enroll/quality        -> Real-time sharpness/lighting/pose feedback
-    POST   /api/enroll/capture        -> Quality-gated pose capture & embedding save
-    PUT    /api/people/<name>         -> Update member name, code, or department
+    POST   /api/enroll/capture        -> Student registration + embedding capture
+    PUT    /api/people/<name>         -> Update member name, roll_no, or branch
     DELETE /api/people/<name>         -> Delete member, embeddings, and logs
-    POST   /api/recognize/frame       -> Multi-face recognition + liveness + scan state
+    POST   /api/recognize/frame       -> Privacy-safe multi-face recognition & liveness
 """
 
 import base64
 import binascii
-from datetime import datetime
 import math
 import threading
 import time
+from datetime import datetime
 from typing import Optional
 
 import cv2
@@ -49,6 +50,8 @@ from .config import (
     MAX_FACES_PER_FRAME,
     RECOGNITION_CONFIRM_COUNT,
     TEMPLATES_DIR,
+    VALID_BRANCHES,
+    VERIFIED_REEMBED_COOLDOWN_SECONDS,
 )
 from .face_detector import (
     FaceDetector,
@@ -82,11 +85,12 @@ _engine_state = {
 
 @app.context_processor
 def inject_brand_metadata():
-    """Provide VisionAttend branding variables to all HTML templates."""
+    """Provide VisionAttend branding and valid branch options to HTML templates."""
     return {
         "app_name": APP_NAME,
         "app_tagline": APP_TAGLINE,
         "app_author": APP_AUTHOR,
+        "valid_branches": VALID_BRANCHES,
     }
 
 
@@ -245,19 +249,22 @@ def api_update_settings():
 @app.route("/api/summary")
 def api_summary():
     date_str = request.args.get("date") or datetime.now().date().isoformat()
-    return jsonify(db.get_summary_stats(date_str=date_str))
+    branch = request.args.get("branch")
+    return jsonify(db.get_summary_stats(date_str=date_str, branch=branch))
 
 
 @app.route("/api/attendance")
 def api_attendance():
     date_str = request.args.get("date") or datetime.now().date().isoformat()
-    return jsonify(db.get_attendance_for_date(date_str))
+    branch = request.args.get("branch")
+    return jsonify(db.get_attendance_for_date(date_str, branch=branch))
 
 
 @app.route("/api/attendance/absent")
 def api_attendance_absent():
     date_str = request.args.get("date") or datetime.now().date().isoformat()
-    return jsonify(db.get_absent_for_date(date_str))
+    branch = request.args.get("branch")
+    return jsonify(db.get_absent_for_date(date_str, branch=branch))
 
 
 @app.route("/api/attendance/manual", methods=["POST"])
@@ -315,7 +322,8 @@ def api_attendance_trends():
         days = 7
     days = max(1, min(30, days))
     end_date = request.args.get("end") or datetime.now().date().isoformat()
-    return jsonify(db.get_attendance_trends(days=days, end_date=end_date))
+    branch = request.args.get("branch")
+    return jsonify(db.get_attendance_trends(days=days, end_date=end_date, branch=branch))
 
 
 @app.route("/api/attendance/export")
@@ -323,13 +331,14 @@ def api_attendance_export():
     start_date = request.args.get("start")
     end_date = request.args.get("end")
     date_str = request.args.get("date") or datetime.now().date().isoformat()
+    branch = request.args.get("branch")
 
     if start_date and end_date:
         csv_path, _count = db.export_attendance_csv(
-            start_date=start_date, end_date=end_date
+            start_date=start_date, end_date=end_date, branch=branch
         )
     else:
-        csv_path, _count = db.export_attendance_csv(date_str=date_str)
+        csv_path, _count = db.export_attendance_csv(date_str=date_str, branch=branch)
 
     return send_file(
         csv_path,
@@ -341,7 +350,30 @@ def api_attendance_export():
 
 @app.route("/api/roster")
 def api_roster():
-    return jsonify(db.get_roster_with_stats())
+    branch = request.args.get("branch")
+    return jsonify(db.get_roster_with_stats(branch=branch))
+
+
+@app.route("/api/roster/<int:person_id>", methods=["PUT"])
+def api_roster_edit(person_id: int):
+    payload = request.get_json(silent=True) or {}
+    name = payload.get("name") if "name" in payload else payload.get("new_name")
+    roll_no = payload.get("roll_no") if "roll_no" in payload else payload.get("member_code")
+    branch = payload.get("branch") if "branch" in payload else payload.get("department")
+
+    ok, err = db.update_person_by_id(
+        person_id,
+        name=str(name).strip() if name is not None else None,
+        roll_no=str(roll_no) if roll_no is not None else None,
+        branch=str(branch) if branch is not None else None,
+    )
+    if not ok:
+        code = 404 if err == "Member not found." else 400
+        return jsonify({"ok": False, "error": err}), code
+
+    _invalidate_embeddings_cache()
+    _liveness.clear_session()
+    return jsonify({"ok": True, "member": db.get_person_by_id(person_id)})
 
 
 # ---------------------------------------------------------------------------
@@ -350,7 +382,7 @@ def api_roster():
 
 
 def _analyze_enroll_frame(frame: np.ndarray) -> tuple[Optional[np.ndarray], Optional[dict]]:
-    """Detect primary face, estimate head pose, and run OpenCV quality checks."""
+    """Detect primary face, estimate head pose, and collect non-blocking quality stats."""
     with _detector_lock:
         faces = _get_detector().detect_all(frame, max_faces=1)
         if not faces:
@@ -384,7 +416,8 @@ def api_enroll_quality():
                 "face_detected": False,
                 "quality": {
                     "passed": False,
-                    "hints": ["No face detected — align inside guide"],
+                    "hints": ["Position face inside the camera guide"],
+                    "warnings": [],
                 },
             }
         )
@@ -394,14 +427,56 @@ def api_enroll_quality():
 @app.route("/api/enroll/capture", methods=["POST"])
 def api_enroll_capture():
     payload = request.get_json(silent=True) or {}
-    name = (payload.get("name") or "").strip()
+    mode = (payload.get("mode") or "new").strip().lower()
     pose_label = (payload.get("pose_label") or "").strip()
-    member_code = (payload.get("member_code") or "").strip()
-    department = (payload.get("department") or "").strip()
     image = payload.get("image")
 
-    if not name:
-        return jsonify({"ok": False, "error": "Name is required."}), 400
+    if mode == "existing":
+        person_id_raw = payload.get("person_id")
+        name = (payload.get("name") or "").strip()
+        existing = (
+            db.get_person_by_id(int(person_id_raw))
+            if person_id_raw is not None
+            else None
+        )
+        if existing is None and name:
+            row = db.get_person_by_name(name)
+            if row:
+                existing = db.get_person_by_id(row[0])
+        if existing is None:
+            return jsonify({"ok": False, "error": "Selected member was not found."}), 404
+        name = existing["name"]
+        roll_no = existing["roll_no"]
+        branch = existing["branch"]
+    else:
+        name = (payload.get("name") or "").strip()
+        raw_roll = (
+            payload.get("roll_no")
+            if payload.get("roll_no") is not None
+            else payload.get("member_code")
+        )
+        raw_branch = (
+            payload.get("branch")
+            if payload.get("branch") is not None
+            else payload.get("department")
+        )
+        roll_no = db.normalize_roll_no(raw_roll)
+        branch = db.normalize_branch(raw_branch)
+
+        if not name:
+            return jsonify({"ok": False, "error": "Student Name is required."}), 400
+        if not roll_no:
+            return jsonify({"ok": False, "error": "Roll No is required."}), 400
+        if branch not in VALID_BRANCHES:
+            return (
+                jsonify(
+                    {
+                        "ok": False,
+                        "error": f"Select a valid Branch ({', '.join(VALID_BRANCHES)}).",
+                    }
+                ),
+                400,
+            )
 
     frame = _decode_snapshot(image)
     if frame is None:
@@ -413,7 +488,7 @@ def api_enroll_capture():
             {
                 "ok": False,
                 "error": "No face detected — center your face in frame and try again.",
-                "quality": {"passed": False, "hints": ["No face detected"]},
+                "quality": {"passed": False, "hints": ["No face detected"], "warnings": []},
             }
         ), 200
 
@@ -426,8 +501,17 @@ def api_enroll_capture():
             }
         ), 200
 
+    try:
+        person_id = db.add_person(
+            name,
+            roll_no=roll_no,
+            branch=branch,
+            require_student_fields=(mode != "existing"),
+        )
+    except ValueError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+
     embedding = get_embedding(crop)
-    person_id = db.add_person(name, member_code=member_code, department=department)
     db.add_embedding(person_id, embedding, pose_label=pose_label)
     _invalidate_embeddings_cache()
 
@@ -436,6 +520,9 @@ def api_enroll_capture():
         {
             "ok": True,
             "person_id": person_id,
+            "name": name,
+            "roll_no": roll_no,
+            "branch": branch,
             "embedding_count": embedding_count,
             "quality": quality,
         }
@@ -445,9 +532,9 @@ def api_enroll_capture():
 @app.route("/api/people/<path:name>", methods=["PUT"])
 def api_rename_person(name):
     payload = request.get_json(silent=True) or {}
-    new_name = payload.get("new_name")
-    member_code = payload.get("member_code")
-    department = payload.get("department")
+    new_name = payload.get("new_name") if "new_name" in payload else payload.get("name")
+    roll_no = payload.get("roll_no") if "roll_no" in payload else payload.get("member_code")
+    branch = payload.get("branch") if "branch" in payload else payload.get("department")
 
     if new_name is not None and not str(new_name).strip():
         return jsonify({"ok": False, "error": "New name cannot be empty."}), 400
@@ -455,13 +542,14 @@ def api_rename_person(name):
     ok, err = db.update_person(
         name,
         new_name=str(new_name).strip() if new_name is not None else None,
-        member_code=str(member_code).strip() if member_code is not None else None,
-        department=str(department).strip() if department is not None else None,
+        roll_no=str(roll_no) if roll_no is not None else None,
+        branch=str(branch) if branch is not None else None,
     )
     if not ok:
         return jsonify({"ok": False, "error": err or "Could not update member."}), 400
 
     _invalidate_embeddings_cache()
+    _liveness.clear_session()
     return jsonify({"ok": True})
 
 
@@ -474,8 +562,86 @@ def api_delete_person(name):
 
 
 # ---------------------------------------------------------------------------
-# Multi-Face Recognize API
+# Privacy-First Multi-Face Recognize API
 # ---------------------------------------------------------------------------
+
+
+def _build_unverified_face(
+    track_id: int,
+    bbox: list[int],
+    state: str,
+    display_label: str,
+    live,
+) -> dict:
+    """
+    Build a strictly neutral pre-verification face payload with ZERO identity
+    fields (`name`, `roll_no`, `branch`, or `person` are never emitted).
+    """
+    return {
+        "track_id": track_id,
+        "bbox": bbox,
+        "state": state,
+        "display_label": display_label,
+        "matched": False,
+        "logged": False,
+        "liveness_status": live.status,
+        "liveness_verified": live.liveness_verified,
+        "is_static": live.is_static,
+        "ear": live.ear,
+    }
+
+
+def _build_verified_face(
+    track_id: int,
+    bbox: list[int],
+    person_id: int,
+    person_meta: dict,
+    scan: dict,
+    liveness_verified: bool,
+    is_static: bool,
+    ear: Optional[float],
+    liveness_required: bool,
+) -> dict:
+    """Build a finalized face payload after both identity and liveness are confirmed."""
+    state = scan["state"]
+    if state == "marked":
+        display_label = "Attendance Marked ✓"
+    elif state == "checked_out":
+        display_label = "Checked Out ✓"
+    else:
+        display_label = f"Already Marked ({scan['marked_time']})"
+
+    person_payload = {
+        "id": person_id,
+        "name": person_meta["name"],
+        "roll_no": person_meta.get("roll_no", ""),
+        "branch": person_meta.get("branch", ""),
+        "status": scan["status"],
+        "marked_at": scan["marked_at"],
+        "marked_time": scan["marked_time"],
+        "confidence_pct": person_meta["confidence_pct"],
+        "liveness_verified": liveness_verified,
+    }
+
+    return {
+        "track_id": track_id,
+        "bbox": bbox,
+        "state": state,
+        "display_label": display_label,
+        "matched": True,
+        "logged": bool(scan["logged"]),
+        "action": scan["action"],
+        "status": scan["status"],
+        "person": person_payload,
+        "liveness_status": (
+            "verified"
+            if liveness_verified
+            else ("kiosk_mode" if not liveness_required else "verified")
+        ),
+        "liveness_verified": liveness_verified,
+        "is_static": is_static,
+        "ear": ear,
+    }
 
 
 @app.route("/api/recognize/frame", methods=["POST"])
@@ -493,6 +659,7 @@ def api_recognize_frame():
     frame_diag = math.hypot(w, h)
     settings = db.get_settings()
     liveness_required = bool(settings["liveness_required"])
+    checkout_enabled = bool(settings["checkout_enabled"])
     threshold = float(settings["recognition_threshold"])
 
     cache = _stored_cache()
@@ -532,6 +699,7 @@ def api_recognize_frame():
 
     for face in detected:
         bbox = face["bbox"]
+        bbox_list = list(bbox)
         crop = face["crop"]
         lm = match_landmarks_to_bbox(bbox, landmarked)
         ear = lm["ear"] if lm else None
@@ -552,6 +720,30 @@ def api_recognize_frame():
             pitch=pitch,
         )
 
+        # Skip redundant ArcFace inference for a recently verified track (2.5s cooldown)
+        recent = _liveness.get_recent_verification(session_id, track_id, bbox)
+        if recent is not None and not checkout_enabled:
+            scan = db.process_attendance_scan(
+                person_id=recent["person_id"],
+                confidence=recent["person_meta"]["confidence_pct"],
+                liveness_verified=live.liveness_verified,
+                method="face",
+            )
+            faces_out.append(
+                _build_verified_face(
+                    track_id=track_id,
+                    bbox=bbox_list,
+                    person_id=recent["person_id"],
+                    person_meta=recent["person_meta"],
+                    scan=scan,
+                    liveness_verified=live.liveness_verified,
+                    is_static=live.is_static,
+                    ear=live.ear,
+                    liveness_required=liveness_required,
+                )
+            )
+            continue
+
         embedding = get_embedding(crop)
         match = _embedding_cache.match(
             embedding,
@@ -559,121 +751,45 @@ def api_recognize_frame():
             margin_ratio=MARGIN_RATIO,
         )
 
-        if match.get("uncertain"):
-            _liveness.push_candidate(session_id, track_id, None, None)
-            faces_out.append(
-                {
-                    "track_id": track_id,
-                    "bbox": list(bbox),
-                    "name": None,
-                    "member_code": "",
-                    "department": "",
-                    "confidence_pct": match.get("confidence_pct", 0.0),
-                    "distance": match.get("distance"),
-                    "margin": match.get("margin"),
-                    "margin_needed": match.get("margin_needed"),
-                    "candidates": match.get("candidates", []),
-                    "state": "uncertain",
-                    "matched": False,
-                    "uncertain": True,
-                    "pending": False,
-                    "logged": False,
-                    "action": None,
-                    "status": None,
-                    "liveness_status": live.status,
-                    "liveness_verified": live.liveness_verified,
-                    "is_static": live.is_static,
-                    "ear": live.ear,
-                    "pose_variance": live.pose_variance,
-                }
-            )
-            continue
-
         if not match.get("matched"):
-            _liveness.push_candidate(session_id, track_id, None, None)
+            _liveness.push_candidate(session_id, track_id, None)
             faces_out.append(
-                {
-                    "track_id": track_id,
-                    "bbox": list(bbox),
-                    "name": "Unknown",
-                    "member_code": "",
-                    "department": "",
-                    "confidence_pct": match.get("confidence_pct", 0.0),
-                    "distance": match.get("distance"),
-                    "state": "unknown",
-                    "matched": False,
-                    "uncertain": False,
-                    "pending": False,
-                    "logged": False,
-                    "action": None,
-                    "status": None,
-                    "liveness_status": live.status,
-                    "liveness_verified": live.liveness_verified,
-                    "is_static": live.is_static,
-                    "ear": live.ear,
-                    "pose_variance": live.pose_variance,
-                }
+                _build_unverified_face(
+                    track_id=track_id,
+                    bbox=bbox_list,
+                    state="unknown",
+                    display_label="Unrecognized",
+                    live=live,
+                )
             )
             continue
 
         person_id = match["person_id"]
-        name = match["name"]
-        confirm_count = _liveness.push_candidate(session_id, track_id, person_id, name)
-        confirmed = confirm_count >= RECOGNITION_CONFIRM_COUNT
+        confirm_count = _liveness.push_candidate(session_id, track_id, person_id)
+        confirm_needed = 1 if match.get("fast_track") else RECOGNITION_CONFIRM_COUNT
+        confirmed = confirm_count >= confirm_needed
 
         if not confirmed:
             faces_out.append(
-                {
-                    "track_id": track_id,
-                    "bbox": list(bbox),
-                    "name": name,
-                    "member_code": match["member_code"],
-                    "department": match["department"],
-                    "confidence_pct": match["confidence_pct"],
-                    "distance": match["distance"],
-                    "confirm_count": confirm_count,
-                    "confirm_needed": RECOGNITION_CONFIRM_COUNT,
-                    "state": "pending",
-                    "matched": False,
-                    "uncertain": False,
-                    "pending": True,
-                    "logged": False,
-                    "action": None,
-                    "status": None,
-                    "liveness_status": live.status,
-                    "liveness_verified": live.liveness_verified,
-                    "is_static": live.is_static,
-                    "ear": live.ear,
-                    "pose_variance": live.pose_variance,
-                }
+                _build_unverified_face(
+                    track_id=track_id,
+                    bbox=bbox_list,
+                    state="scanning",
+                    display_label="Scanning...",
+                    live=live,
+                )
             )
             continue
 
         if liveness_required and not live.liveness_verified:
             faces_out.append(
-                {
-                    "track_id": track_id,
-                    "bbox": list(bbox),
-                    "name": name,
-                    "member_code": match["member_code"],
-                    "department": match["department"],
-                    "confidence_pct": match["confidence_pct"],
-                    "distance": match["distance"],
-                    "confirm_count": confirm_count,
-                    "confirm_needed": RECOGNITION_CONFIRM_COUNT,
-                    "state": "blink_required",
-                    "matched": False,
-                    "uncertain": False,
-                    "pending": True,
-                    "logged": False,
-                    "action": None,
-                    "status": None,
-                    "liveness_status": "blink_required",
-                    "liveness_verified": False,
-                    "is_static": live.is_static,
-                    "ear": live.ear,
-                    "pose_variance": live.pose_variance,
-                }
+                _build_unverified_face(
+                    track_id=track_id,
+                    bbox=bbox_list,
+                    state="blink_required",
+                    display_label="Verifying... Blink to confirm",
+                    live=live,
+                )
             )
             continue
 
@@ -686,34 +802,33 @@ def api_recognize_frame():
         if scan["action"] == "checked_out":
             _liveness.consume_blink(session_id, track_id)
 
+        person_meta = {
+            "name": match["name"],
+            "roll_no": match["roll_no"],
+            "branch": match["branch"],
+            "confidence_pct": match["confidence_pct"],
+        }
+        _liveness.mark_track_verified(
+            session_id=session_id,
+            track_id=track_id,
+            person_id=person_id,
+            person_meta=person_meta,
+            scan_result=scan,
+            cooldown_seconds=VERIFIED_REEMBED_COOLDOWN_SECONDS,
+        )
+
         faces_out.append(
-            {
-                "track_id": track_id,
-                "bbox": list(bbox),
-                "name": name,
-                "member_code": match["member_code"],
-                "department": match["department"],
-                "confidence_pct": match["confidence_pct"],
-                "distance": match["distance"],
-                "confirm_count": confirm_count,
-                "confirm_needed": RECOGNITION_CONFIRM_COUNT,
-                "state": scan["action"],
-                "matched": True,
-                "uncertain": False,
-                "pending": False,
-                "logged": scan["logged"],
-                "action": scan["action"],
-                "status": scan["status"],
-                "check_in_time": scan["check_in_time"],
-                "check_out_time": scan["check_out_time"],
-                "duration_minutes": scan["duration_minutes"],
-                "cooldown_remaining": scan["cooldown_remaining"],
-                "liveness_status": "verified" if live.liveness_verified else "kiosk_mode",
-                "liveness_verified": live.liveness_verified,
-                "is_static": live.is_static,
-                "ear": live.ear,
-                "pose_variance": live.pose_variance,
-            }
+            _build_verified_face(
+                track_id=track_id,
+                bbox=bbox_list,
+                person_id=person_id,
+                person_meta=person_meta,
+                scan=scan,
+                liveness_verified=live.liveness_verified,
+                is_static=live.is_static,
+                ear=live.ear,
+                liveness_required=liveness_required,
+            )
         )
 
     primary = faces_out[0]
@@ -727,26 +842,19 @@ def api_recognize_frame():
         "frame_height": h,
         "liveness_required": liveness_required,
         "latency_ms": latency_ms,
-        # Primary-face convenience fields for single-face clients
         "matched": primary["matched"],
-        "pending": primary["pending"],
-        "uncertain": primary["uncertain"],
-        "name": primary["name"],
-        "member_code": primary["member_code"],
-        "confidence_pct": primary["confidence_pct"],
-        "distance": primary["distance"],
         "logged": primary["logged"],
-        "action": primary["action"],
-        "status": primary["status"],
+        "state": primary["state"],
+        "display_label": primary["display_label"],
         "liveness_status": primary["liveness_status"],
         "liveness_verified": primary["liveness_verified"],
         "ear": primary["ear"],
-        "confirm_count": primary.get("confirm_count"),
-        "confirm_needed": primary.get("confirm_needed"),
-        "candidates": primary.get("candidates"),
-        "margin": primary.get("margin"),
-        "margin_needed": primary.get("margin_needed"),
     }
+    if primary["matched"] and "person" in primary:
+        response["person"] = primary["person"]
+        response["action"] = primary.get("action")
+        response["status"] = primary.get("status")
+
     return jsonify(response)
 
 

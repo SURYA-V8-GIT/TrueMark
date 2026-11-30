@@ -16,23 +16,18 @@ def print_attendance(date_str: Optional[str] = None) -> None:
     rows = db.get_attendance_for_date(target_date)
 
     print(f"\n{APP_NAME} - Attendance Log ({target_date})")
-    print("=" * 82)
+    print("=" * 84)
     if not rows:
         print("No attendance records logged for this date.")
         return
 
-    print(f"{'Name':<22} {'Status':<10} {'Check-In':<10} {'Check-Out':<10} {'Dur(m)':<8} {'Method'}")
-    print("-" * 82)
+    print(f"{'Roll No':<12} {'Name':<22} {'Branch':<8} {'Status':<10} {'Time':<10} {'Method'}")
+    print("-" * 84)
     for row in rows:
         t_in = datetime.fromisoformat(row["timestamp"]).strftime("%H:%M:%S")
-        t_out = (
-            datetime.fromisoformat(row["check_out_time"]).strftime("%H:%M:%S")
-            if row.get("check_out_time")
-            else "-"
-        )
-        dur = f"{row['duration_minutes']:.1f}" if row.get("duration_minutes") is not None else "-"
         print(
-            f"{row['name']:<22} {row['status']:<10} {t_in:<10} {t_out:<10} {dur:<8} {row['method']}"
+            f"{(row.get('roll_no') or '-'):<12} {row['name']:<22} "
+            f"{(row.get('branch') or '-'):<8} {row['status']:<10} {t_in:<10} {row['method']}"
         )
 
 

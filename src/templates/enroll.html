@@ -136,7 +136,7 @@
   .search-input:focus { border-color: var(--cyan); }
 
   /* Roster */
-  .roster-scroll { max-height: 620px; overflow-y: auto; }
+  .roster-scroll { max-height: 680px; overflow-y: auto; }
   .roster-card {
     padding: 12px 10px;
     border-top: 1px solid var(--border);
@@ -152,7 +152,7 @@
   }
   .roster-sub {
     display: grid;
-    grid-template-columns: 1fr 1fr auto;
+    grid-template-columns: 1fr auto auto auto;
     align-items: center;
     gap: 8px;
   }
@@ -167,17 +167,19 @@
     border-radius: 7px;
     width: 100%;
   }
-  .inline-edit.sub {
+  .inline-edit.sub, select.inline-select {
+    font-family: 'JetBrains Mono', Consolas, monospace;
     font-size: 12px;
-    font-weight: 400;
-    color: var(--text-muted);
-    background: rgba(9, 13, 22, 0.45);
-    border-color: var(--border);
+    font-weight: 500;
+    color: var(--text);
+    background: rgba(9, 13, 22, 0.55);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 5px 8px;
   }
-  .inline-edit:focus {
+  .inline-edit:focus, select.inline-select:focus {
     border-color: var(--cyan);
     background: var(--bg);
-    color: var(--text);
     outline: none;
   }
   .meta {
@@ -218,7 +220,7 @@
     color: var(--text-muted);
     margin-bottom: 6px;
   }
-  select, input.text-field {
+  select.std-select, input.text-field {
     width: 100%;
     font-family: inherit;
     font-size: 14px;
@@ -230,8 +232,46 @@
     margin-bottom: 12px;
     outline: none;
   }
-  select:focus, input.text-field:focus { border-color: var(--cyan); }
-  .two-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  select.std-select:focus, input.text-field:focus { border-color: var(--cyan); }
+  .two-cols { display: grid; grid-template-columns: 1.2fr 1fr; gap: 10px; }
+
+  /* Branch Radio Pills */
+  .branch-pills {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+  .branch-pill {
+    position: relative;
+    cursor: pointer;
+  }
+  .branch-pill input[type="radio"] {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .branch-pill span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 7px 14px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text-muted);
+    transition: all 0.15s ease;
+  }
+  .branch-pill input[type="radio"]:checked + span {
+    background: var(--cyan-soft);
+    border-color: var(--cyan);
+    color: var(--cyan);
+    box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.25);
+  }
+  .branch-pill:hover span { border-color: var(--border-hover); color: var(--text); }
 
   .mode-toggle {
     display: grid;
@@ -257,7 +297,7 @@
   }
   .mode-toggle button.active { background: var(--surface-2); color: var(--cyan); box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.35); }
 
-  .cam-controls { display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+  .cam-controls { display: flex; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; align-items: center; }
   button.start-cam {
     flex: 1;
     font-family: inherit;
@@ -291,6 +331,21 @@
   }
   button.secondary-btn:hover, label.upload-btn:hover { border-color: var(--border-hover); }
 
+  .auto-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    margin-bottom: 12px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--bg);
+    font-size: 12.5px;
+    color: var(--text-muted);
+  }
+  .auto-row label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; color: var(--text); font-weight: 600; }
+
   .stage {
     position: relative;
     border-radius: 12px;
@@ -308,8 +363,19 @@
     border-radius: 50% 50% 46% 46%;
     pointer-events: none;
   }
+  .auto-badge {
+    position: absolute;
+    left: 12px;
+    top: 12px;
+    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-size: 11px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: rgba(9, 13, 22, 0.85);
+    border: 1px solid rgba(56, 189, 248, 0.4);
+    color: var(--cyan);
+  }
 
-  /* Real-time quality telemetry grid */
   .quality-grid {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
@@ -324,7 +390,7 @@
     padding: 8px 10px;
   }
   .q-card.ok { border-color: rgba(16, 185, 129, 0.4); background: rgba(16, 185, 129, 0.07); }
-  .q-card.bad { border-color: rgba(239, 68, 68, 0.45); background: rgba(239, 68, 68, 0.08); }
+  .q-card.warn { border-color: rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.08); }
   .q-label {
     font-family: 'JetBrains Mono', Consolas, monospace;
     font-size: 10px;
@@ -353,6 +419,7 @@
     border-radius: 10px;
     font-size: 13px;
   }
+  .pose-row.active-target { border-color: rgba(56, 189, 248, 0.55); background: rgba(56, 189, 248, 0.06); }
   .pose-row.done { border-color: rgba(16, 185, 129, 0.45); background: var(--emerald-soft); }
   .pose-check {
     width: 20px; height: 20px; border-radius: 50%;
@@ -382,9 +449,9 @@
     margin-bottom: 12px;
   }
   .capture-status.error { color: var(--danger); }
+  .capture-status.warn { color: var(--amber); }
   .capture-status.success { color: var(--emerald); }
 
-  /* Delete modal */
   .modal-backdrop {
     position: fixed; inset: 0; background: rgba(5, 8, 15, 0.78); backdrop-filter: blur(5px);
     display: none; align-items: center; justify-content: center; padding: 20px; z-index: 50;
@@ -428,7 +495,7 @@
   </div>
 
   <header class="page-header">
-    <span class="eyebrow">Quality-Gated Biometric Enrollment Studio</span>
+    <span class="eyebrow">Student Registration &amp; Multi-Pose Biometric Studio</span>
     <h1>Enroll &amp; Manage Roster</h1>
   </header>
 
@@ -436,37 +503,45 @@
     <div class="panel">
       <div class="panel-head">
         <h2>Enrolled Directory</h2>
-        <input type="search" class="search-input" id="roster-search" placeholder="Search name, code, dept…">
+        <input type="search" class="search-input" id="roster-search" placeholder="Search name, roll no, branch…">
       </div>
       <div class="roster-scroll" id="roster-rows"></div>
     </div>
 
     <div class="panel">
-      <h2 id="capture-heading" style="margin:0 0 14px;">Enroll a New Member</h2>
+      <h2 id="capture-heading" style="margin:0 0 14px;">Register a Student</h2>
 
       <div class="mode-toggle">
-        <button type="button" id="mode-new" class="active">New Member</button>
+        <button type="button" id="mode-new" class="active">New Student</button>
         <button type="button" id="mode-existing">Add Poses to Existing</button>
       </div>
 
-      <div id="new-name-field">
-        <label class="field-label" for="new-name">Full Name</label>
-        <input type="text" class="text-field" id="new-name" placeholder="Enter member's full name">
+      <div id="new-student-fields">
         <div class="two-cols">
           <div>
-            <label class="field-label" for="new-code">Member Code (Optional)</label>
-            <input type="text" class="text-field" id="new-code" placeholder="e.g. EMP-104 / CS-21">
+            <label class="field-label" for="new-name">Student Name *</label>
+            <input type="text" class="text-field" id="new-name" placeholder="Full name" required>
           </div>
           <div>
-            <label class="field-label" for="new-dept">Department (Optional)</label>
-            <input type="text" class="text-field" id="new-dept" placeholder="e.g. Engineering">
+            <label class="field-label" for="new-roll">Roll No *</label>
+            <input type="text" class="text-field" id="new-roll" placeholder="e.g. 22CS101" required style="text-transform:uppercase;">
           </div>
+        </div>
+
+        <label class="field-label">Branch *</label>
+        <div class="branch-pills" role="radiogroup" aria-label="Student branch">
+          {% for br in valid_branches %}
+          <label class="branch-pill">
+            <input type="radio" name="enroll-branch" value="{{ br }}">
+            <span>{{ br }}</span>
+          </label>
+          {% endfor %}
         </div>
       </div>
 
       <div id="existing-name-field" style="display:none;">
-        <label class="field-label" for="existing-select">Select Member</label>
-        <select id="existing-select"></select>
+        <label class="field-label" for="existing-select">Select Enrolled Student</label>
+        <select class="std-select" id="existing-select"></select>
       </div>
 
       <div class="cam-controls">
@@ -476,12 +551,18 @@
         <input type="file" id="photo-upload" accept="image/*" style="display:none;">
       </div>
 
+      <div class="auto-row">
+        <label><input type="checkbox" id="auto-capture-toggle" checked style="accent-color:#38BDF8;"> Auto-Capture Guided Poses (~0.4s hold)</label>
+        <span>Manual fallback always active</span>
+      </div>
+
       <div class="stage" id="stage" style="display:none;">
         <video id="video" autoplay muted playsinline></video>
         <div class="reticle" aria-hidden="true"></div>
+        <div class="auto-badge" id="auto-badge">Align next pose inside guide</div>
       </div>
 
-      <div class="quality-grid" id="quality-grid">
+      <div class="quality-grid">
         <div class="q-card" id="q-sharp"><span class="q-label">Sharpness</span><span class="q-value" id="q-sharp-val">&mdash;</span></div>
         <div class="q-card" id="q-light"><span class="q-label">Lighting</span><span class="q-value" id="q-light-val">&mdash;</span></div>
         <div class="q-card" id="q-pose"><span class="q-label">Pose Angle</span><span class="q-value" id="q-pose-val">&mdash;</span></div>
@@ -501,11 +582,11 @@
 
 <div class="modal-backdrop" id="delete-modal">
   <div class="modal-card">
-    <h3>Delete Enrolled Member</h3>
-    <p id="delete-modal-text">Remove this member and all associated face embeddings and attendance records?</p>
+    <h3>Delete Enrolled Student</h3>
+    <p id="delete-modal-text">Remove this student and all associated face embeddings and attendance records?</p>
     <div class="modal-actions">
       <button type="button" class="secondary-btn" id="delete-cancel-btn">Cancel</button>
-      <button type="button" class="btn-danger" id="delete-confirm-btn">Delete Member</button>
+      <button type="button" class="btn-danger" id="delete-confirm-btn">Delete Student</button>
     </div>
   </div>
 </div>
@@ -513,17 +594,21 @@
 <canvas id="canvas" style="display:none;"></canvas>
 
 <script>
+const VALID_BRANCHES = ['CSD', 'CSM', 'CSE', 'MECH', 'ECE'];
 const POSES = [
-  { label: 'straight', instruction: 'Look straight at the camera' },
-  { label: 'left', instruction: 'Turn your head slightly LEFT' },
-  { label: 'right', instruction: 'Turn your head slightly RIGHT' },
-  { label: 'chin_up', instruction: 'Tilt your chin UP slightly' },
-  { label: 'chin_down', instruction: 'Tilt your chin DOWN slightly' },
+  { label: 'straight', instruction: 'Look straight at the camera', check: (y, p) => Math.abs(y) < 12 && Math.abs(p) < 12 },
+  { label: 'left', instruction: 'Turn your head slightly LEFT', check: (y, p) => y < -12 },
+  { label: 'right', instruction: 'Turn your head slightly RIGHT', check: (y, p) => y > 12 },
+  { label: 'chin_up', instruction: 'Tilt your chin UP slightly', check: (y, p) => p < -8 },
+  { label: 'chin_down', instruction: 'Tilt your chin DOWN slightly', check: (y, p) => p > 8 },
 ];
 
 let stream = null;
 let qualityTimer = null;
 let qualityInFlight = false;
+let captureInFlight = false;
+let poseHoldTicks = 0;
+let lastAutoPose = null;
 let capturedPoses = new Set();
 let mode = 'new';
 let cachedRoster = [];
@@ -532,22 +617,32 @@ let pendingDeleteName = null;
 const video = document.getElementById('video');
 const canvas = document.getElementById('canvas');
 const stage = document.getElementById('stage');
+const autoBadge = document.getElementById('auto-badge');
 const statusEl = document.getElementById('capture-status');
 const poseListEl = document.getElementById('pose-list');
 const startBtn = document.getElementById('start-cam-btn');
 const stopBtn = document.getElementById('stop-cam-btn');
 const photoUpload = document.getElementById('photo-upload');
-const newNameField = document.getElementById('new-name-field');
+const newStudentFields = document.getElementById('new-student-fields');
 const existingNameField = document.getElementById('existing-name-field');
 const newNameInput = document.getElementById('new-name');
-const newCodeInput = document.getElementById('new-code');
-const newDeptInput = document.getElementById('new-dept');
+const newRollInput = document.getElementById('new-roll');
 const existingSelect = document.getElementById('existing-select');
 const modeNewBtn = document.getElementById('mode-new');
 const modeExistingBtn = document.getElementById('mode-existing');
 const captureHeading = document.getElementById('capture-heading');
 const rosterSearch = document.getElementById('roster-search');
 const deleteModal = document.getElementById('delete-modal');
+const autoCaptureToggle = document.getElementById('auto-capture-toggle');
+
+newRollInput.addEventListener('input', () => {
+  newRollInput.value = newRollInput.value.toUpperCase();
+});
+
+function selectedBranch() {
+  const checked = document.querySelector('input[name="enroll-branch"]:checked');
+  return checked ? checked.value : '';
+}
 
 function escapeHtml(str) {
   const div = document.createElement('div');
@@ -574,17 +669,29 @@ async function pollHealth() {
   }
 }
 
-function currentName() {
-  return mode === 'new' ? newNameInput.value.trim() : existingSelect.value;
+function validateFormInputs() {
+  if (mode === 'existing') {
+    if (!existingSelect.value) {
+      return { ok: false, error: 'Choose an enrolled student first.' };
+    }
+    return { ok: true, person_id: Number(existingSelect.value) };
+  }
+  const name = newNameInput.value.trim();
+  const roll_no = newRollInput.value.trim().toUpperCase();
+  const branch = selectedBranch();
+  if (!name) return { ok: false, error: 'Student Name is required.' };
+  if (!roll_no) return { ok: false, error: 'Roll No is required.' };
+  if (!VALID_BRANCHES.includes(branch)) return { ok: false, error: 'Select a Branch (CSD, CSM, CSE, MECH, or ECE).' };
+  return { ok: true, name, roll_no, branch };
 }
 
 function setMode(next) {
   mode = next;
   modeNewBtn.classList.toggle('active', mode === 'new');
   modeExistingBtn.classList.toggle('active', mode === 'existing');
-  newNameField.style.display = mode === 'new' ? 'block' : 'none';
+  newStudentFields.style.display = mode === 'new' ? 'block' : 'none';
   existingNameField.style.display = mode === 'existing' ? 'block' : 'none';
-  captureHeading.textContent = mode === 'new' ? 'Enroll a New Member' : 'Add Poses to Existing Member';
+  captureHeading.textContent = mode === 'new' ? 'Register a Student' : 'Add Poses to Existing Student';
   resetCaptureProgress();
 }
 
@@ -596,7 +703,7 @@ function describeCameraError(err) {
     return 'Browser webcam API unavailable. Use localhost or upload a photo instead.';
   }
   if (err && err.name === 'NotAllowedError') {
-    return 'Camera permission was denied. Allow webcam access in your browser settings or upload a photo.';
+    return 'Camera permission was denied. Allow webcam access or upload a photo.';
   }
   if (err && err.name === 'NotFoundError') {
     return 'No webcam detected on this device. Connect a camera or use Upload Photo.';
@@ -626,21 +733,17 @@ function renderQualityIndicators(quality, faceDetected = true) {
     return;
   }
 
-  qSharp.className = 'q-card ' + (quality.sharpness_ok ? 'ok' : 'bad');
-  qSharpVal.textContent = `${quality.sharpness} ${quality.sharpness_ok ? '(Sharp)' : '(Blurry)'}`;
+  qSharp.className = 'q-card ' + (quality.sharpness_ok ? 'ok' : 'warn');
+  qSharpVal.textContent = `${quality.sharpness} ${quality.sharpness_ok ? '(Clear)' : '(Blur Warn)'}`;
 
-  const lightOk = quality.lighting_status === 'ok';
-  qLight.className = 'q-card ' + (lightOk ? 'ok' : 'bad');
-  const lightLabel = lightOk ? 'Balanced' : (quality.lighting_status === 'dark' ? 'Too Dark' : 'Too Bright');
-  qLightVal.textContent = `${Math.round(quality.brightness)} (${lightLabel})`;
+  qLight.className = 'q-card ok';
+  qLightVal.textContent = quality.clahe_applied ? `${Math.round(quality.brightness)} (CLAHE)` : `${Math.round(quality.brightness)} (Balanced)`;
 
   qPose.className = 'q-card ' + (quality.yaw != null ? 'ok' : '');
-  qPoseVal.textContent = quality.yaw != null
-    ? `Y ${quality.yaw}° · P ${quality.pitch}°`
-    : 'Detected';
+  qPoseVal.textContent = quality.yaw != null ? `Y ${quality.yaw}° · P ${quality.pitch}°` : 'Detected';
 
-  qSize.className = 'q-card ' + (quality.size_ok ? 'ok' : 'bad');
-  qSizeVal.textContent = `${Math.round((quality.face_ratio || 0) * 100)}% ${quality.size_ok ? '(Good)' : '(Too Far)'}`;
+  qSize.className = 'q-card ' + (quality.size_ok ? 'ok' : 'warn');
+  qSizeVal.textContent = `${quality.face_width_px || 0}px ${quality.size_ok ? '(OK)' : '(Small)'}`;
 }
 
 function captureSnapshotDataUrl(quality = 0.85) {
@@ -655,8 +758,12 @@ function captureSnapshotDataUrl(quality = 0.85) {
   return canvas.toDataURL('image/jpeg', quality);
 }
 
+function nextPendingPose() {
+  return POSES.find(p => !capturedPoses.has(p.label)) || null;
+}
+
 async function pollLiveQuality() {
-  if (!stream || !video.videoWidth || qualityInFlight) return;
+  if (!stream || !video.videoWidth || qualityInFlight || captureInFlight) return;
   qualityInFlight = true;
   try {
     const dataUrl = captureSnapshotDataUrl(0.65);
@@ -668,6 +775,37 @@ async function pollLiveQuality() {
     const data = await res.json();
     if (data.ok) {
       renderQualityIndicators(data.quality, data.face_detected);
+      const nextPose = nextPendingPose();
+      if (!nextPose) {
+        autoBadge.textContent = 'All 5 poses captured!';
+        poseHoldTicks = 0;
+        return;
+      }
+      if (!autoCaptureToggle.checked) {
+        autoBadge.textContent = `Manual mode — next: ${nextPose.label}`;
+        poseHoldTicks = 0;
+        return;
+      }
+      if (data.face_detected && data.quality && data.quality.passed && data.quality.yaw != null) {
+        if (lastAutoPose !== nextPose.label) {
+          poseHoldTicks = 0;
+          lastAutoPose = nextPose.label;
+        }
+        if (nextPose.check(data.quality.yaw, data.quality.pitch)) {
+          poseHoldTicks += 1;
+          autoBadge.textContent = `Hold "${nextPose.label}"… (${poseHoldTicks}/2)`;
+          if (poseHoldTicks >= 2) {
+            poseHoldTicks = 0;
+            capturePose(nextPose.label);
+          }
+        } else {
+          poseHoldTicks = 0;
+          autoBadge.textContent = nextPose.instruction;
+        }
+      } else {
+        poseHoldTicks = 0;
+        autoBadge.textContent = nextPose.instruction;
+      }
     }
   } catch {
   } finally {
@@ -676,13 +814,18 @@ async function pollLiveQuality() {
 }
 
 function renderPoseList() {
-  poseListEl.innerHTML = POSES.map(p => `
-    <div class="pose-row ${capturedPoses.has(p.label) ? 'done' : ''}" data-pose="${p.label}">
-      <span class="pose-check">${capturedPoses.has(p.label) ? '&#10003;' : ''}</span>
-      <span>${p.instruction}</span>
-      <button type="button" data-pose="${p.label}">Capture</button>
-    </div>
-  `).join('');
+  const nextPose = nextPendingPose();
+  poseListEl.innerHTML = POSES.map(p => {
+    const isDone = capturedPoses.has(p.label);
+    const isTarget = nextPose && nextPose.label === p.label;
+    return `
+      <div class="pose-row ${isDone ? 'done' : (isTarget ? 'active-target' : '')}" data-pose="${p.label}">
+        <span class="pose-check">${isDone ? '&#10003;' : ''}</span>
+        <span>${p.instruction}</span>
+        <button type="button" data-pose="${p.label}">Capture Now</button>
+      </div>
+    `;
+  }).join('');
 
   poseListEl.querySelectorAll('button[data-pose]').forEach(btn => {
     btn.addEventListener('click', () => capturePose(btn.dataset.pose));
@@ -691,15 +834,16 @@ function renderPoseList() {
 
 function resetCaptureProgress() {
   capturedPoses = new Set();
+  poseHoldTicks = 0;
   statusEl.textContent = '';
   statusEl.className = 'capture-status';
   renderPoseList();
 }
 
 async function startCamera() {
-  const name = currentName();
-  if (!name) {
-    statusEl.textContent = mode === 'new' ? 'Enter a name first.' : 'Choose a member first.';
+  const check = validateFormInputs();
+  if (!check.ok) {
+    statusEl.textContent = check.error;
     statusEl.className = 'capture-status error';
     return;
   }
@@ -710,10 +854,10 @@ async function startCamera() {
     startBtn.textContent = 'Camera Active';
     startBtn.disabled = true;
     stopBtn.style.display = 'inline-flex';
-    statusEl.textContent = 'Check quality meters below, then capture each pose.';
+    statusEl.textContent = 'Follow the highlighted pose — auto-capture triggers after ~0.4s hold.';
     statusEl.className = 'capture-status';
     clearInterval(qualityTimer);
-    qualityTimer = setInterval(pollLiveQuality, 500);
+    qualityTimer = setInterval(pollLiveQuality, 220);
   } catch (err) {
     statusEl.textContent = describeCameraError(err);
     statusEl.className = 'capture-status error';
@@ -737,18 +881,23 @@ function stopCamera() {
 startBtn.addEventListener('click', startCamera);
 stopBtn.addEventListener('click', stopCamera);
 
-function sendEnrollmentSnapshot(name, poseLabel, dataUrl) {
-  statusEl.textContent = 'Checking quality & computing ArcFace embedding…';
+function sendEnrollmentSnapshot(formInfo, poseLabel, dataUrl) {
+  if (captureInFlight) return;
+  captureInFlight = true;
+  statusEl.textContent = 'Computing ArcFace embedding…';
   statusEl.className = 'capture-status';
 
   const payload = {
-    name,
+    mode,
     pose_label: poseLabel,
     image: dataUrl,
   };
-  if (mode === 'new') {
-    payload.member_code = newCodeInput.value.trim();
-    payload.department = newDeptInput.value.trim();
+  if (mode === 'existing') {
+    payload.person_id = formInfo.person_id;
+  } else {
+    payload.name = formInfo.name;
+    payload.roll_no = formInfo.roll_no;
+    payload.branch = formInfo.branch;
   }
 
   fetch('/api/enroll/capture', {
@@ -764,28 +913,35 @@ function sendEnrollmentSnapshot(name, poseLabel, dataUrl) {
       if (data.ok) {
         capturedPoses.add(poseLabel);
         renderPoseList();
-        statusEl.textContent = `Captured "${poseLabel}" (${data.embedding_count} pose${data.embedding_count === 1 ? '' : 's'} stored for ${name}).`;
+        const warnTxt = data.quality && data.quality.warnings && data.quality.warnings.length
+          ? ` (Note: ${data.quality.warnings[0]})`
+          : '';
+        statusEl.textContent = `Captured "${poseLabel}" (${data.embedding_count} pose${data.embedding_count === 1 ? '' : 's'} stored for ${data.name}).${warnTxt}`;
         statusEl.className = 'capture-status success';
         loadRoster();
         if (mode === 'new') populateExistingSelect();
         if (capturedPoses.size === POSES.length) {
-          statusEl.textContent += ' All 5 poses complete!';
+          statusEl.textContent = `Enrollment complete for ${data.name} (${data.roll_no} • ${data.branch})!`;
+          stopCamera();
         }
       } else {
-        statusEl.textContent = data.error || 'Capture rejected — adjust lighting/distance and try again.';
+        statusEl.textContent = data.error || 'Could not capture face — try again.';
         statusEl.className = 'capture-status error';
       }
     })
     .catch(() => {
       statusEl.textContent = 'Could not reach the VisionAttend server — try again.';
       statusEl.className = 'capture-status error';
+    })
+    .finally(() => {
+      captureInFlight = false;
     });
 }
 
 function capturePose(poseLabel) {
-  const name = currentName();
-  if (!name) {
-    statusEl.textContent = mode === 'new' ? 'Enter a name first.' : 'Choose a member first.';
+  const check = validateFormInputs();
+  if (!check.ok) {
+    statusEl.textContent = check.error;
     statusEl.className = 'capture-status error';
     return;
   }
@@ -795,7 +951,7 @@ function capturePose(poseLabel) {
     return;
   }
   const dataUrl = captureSnapshotDataUrl(0.88);
-  sendEnrollmentSnapshot(name, poseLabel, dataUrl);
+  sendEnrollmentSnapshot(check, poseLabel, dataUrl);
 }
 
 photoUpload.addEventListener('change', (evt) => {
@@ -803,9 +959,9 @@ photoUpload.addEventListener('change', (evt) => {
   evt.target.value = '';
   if (!file) return;
 
-  const name = currentName();
-  if (!name) {
-    statusEl.textContent = mode === 'new' ? 'Enter a name first before uploading a photo.' : 'Choose a member first.';
+  const check = validateFormInputs();
+  if (!check.ok) {
+    statusEl.textContent = check.error;
     statusEl.className = 'capture-status error';
     return;
   }
@@ -821,7 +977,7 @@ photoUpload.addEventListener('change', (evt) => {
       const ctx = canvas.getContext('2d');
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
       const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
-      sendEnrollmentSnapshot(name, 'straight', dataUrl);
+      sendEnrollmentSnapshot(check, 'straight', dataUrl);
     };
     img.src = reader.result;
   };
@@ -846,65 +1002,64 @@ function renderRoster() {
   const filtered = query
     ? cachedRoster.filter(r =>
         r.name.toLowerCase().includes(query) ||
-        (r.member_code || '').toLowerCase().includes(query) ||
-        (r.department || '').toLowerCase().includes(query)
+        (r.roll_no || '').toLowerCase().includes(query) ||
+        (r.branch || '').toLowerCase().includes(query)
       )
     : cachedRoster;
 
   if (cachedRoster.length === 0) {
-    container.innerHTML = '<div class="empty-state">No members enrolled yet. Add a member using the studio panel.</div>';
+    container.innerHTML = '<div class="empty-state">No students enrolled yet. Use the form to register a student.</div>';
     return;
   }
   if (filtered.length === 0) {
-    container.innerHTML = '<div class="empty-state">No matching members found.</div>';
+    container.innerHTML = '<div class="empty-state">No matching students found.</div>';
     return;
   }
 
   container.innerHTML = filtered.map(r => `
-    <div class="roster-card" data-name="${escapeHtml(r.name)}">
+    <div class="roster-card" data-id="${r.id}" data-name="${escapeHtml(r.name)}">
       <div class="roster-top">
-        <input type="text" class="inline-edit name-edit" value="${escapeHtml(r.name)}" aria-label="Member name">
+        <input type="text" class="inline-edit name-edit" value="${escapeHtml(r.name)}" aria-label="Student name">
         <span class="meta">${r.embedding_count} pose${r.embedding_count === 1 ? '' : 's'} &middot; ${r.attendance_pct_30d}% (30d) &middot; ${timeAgo(r.last_seen)}</span>
         <button type="button" class="icon-btn danger delete-btn">Delete</button>
       </div>
       <div class="roster-sub">
-        <input type="text" class="inline-edit sub code-edit" value="${escapeHtml(r.member_code)}" placeholder="Member code">
-        <input type="text" class="inline-edit sub dept-edit" value="${escapeHtml(r.department)}" placeholder="Department">
+        <input type="text" class="inline-edit sub roll-edit" value="${escapeHtml(r.roll_no)}" placeholder="Roll No" style="text-transform:uppercase;">
+        <select class="inline-select branch-edit" aria-label="Branch">
+          <option value="" ${!r.branch ? 'selected' : ''}>Branch…</option>
+          ${VALID_BRANCHES.map(b => `<option value="${b}" ${r.branch === b ? 'selected' : ''}>${b}</option>`).join('')}
+        </select>
         <button type="button" class="icon-btn save-btn">Save</button>
       </div>
     </div>
   `).join('');
 
   container.querySelectorAll('.roster-card').forEach(card => {
+    const personId = Number(card.dataset.id);
     const originalName = card.dataset.name;
     const nameInput = card.querySelector('.name-edit');
-    const codeInput = card.querySelector('.code-edit');
-    const deptInput = card.querySelector('.dept-edit');
+    const rollInput = card.querySelector('.roll-edit');
+    const branchSel = card.querySelector('.branch-edit');
 
     card.querySelector('.save-btn').addEventListener('click', async () => {
-      const newName = nameInput.value.trim();
-      if (!newName) {
-        statusEl.textContent = 'Member name cannot be empty.';
-        statusEl.className = 'capture-status error';
-        return;
-      }
-      const res = await fetch(`/api/people/${encodeURIComponent(originalName)}`, {
+      const res = await fetch(`/api/roster/${personId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          new_name: newName,
-          member_code: codeInput.value.trim(),
-          department: deptInput.value.trim(),
+          name: nameInput.value.trim(),
+          roll_no: rollInput.value.trim().toUpperCase(),
+          branch: branchSel.value,
         })
       });
       const data = await res.json();
       if (data.ok) {
+        statusEl.textContent = `Updated ${data.member.name} (${data.member.roll_no} • ${data.member.branch}).`;
+        statusEl.className = 'capture-status success';
         loadRoster();
         populateExistingSelect();
       } else {
-        statusEl.textContent = data.error || 'Could not update member.';
+        statusEl.textContent = data.error || 'Could not update student.';
         statusEl.className = 'capture-status error';
-        nameInput.value = originalName;
       }
     });
 
@@ -927,8 +1082,11 @@ async function populateExistingSelect() {
   const res = await fetch('/api/roster');
   const rows = await res.json();
   const current = existingSelect.value;
-  existingSelect.innerHTML = rows.map(r => `<option value="${escapeHtml(r.name)}">${escapeHtml(r.name)}</option>`).join('');
-  if (rows.some(r => r.name === current)) existingSelect.value = current;
+  existingSelect.innerHTML = rows.map(r => {
+    const meta = [r.roll_no, r.branch].filter(Boolean).join(' · ');
+    return `<option value="${r.id}">${escapeHtml(r.name)}${meta ? ` (${escapeHtml(meta)})` : ''}</option>`;
+  }).join('');
+  if (rows.some(r => String(r.id) === current)) existingSelect.value = current;
 }
 
 document.getElementById('delete-cancel-btn').addEventListener('click', () => {
