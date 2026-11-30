@@ -260,6 +260,8 @@ h1 { margin: 0; font-size: 27px; font-weight: 700; letter-spacing: -0.025em; }
 .pill.face { background: rgba(16, 185, 129, 0.1); color: #34D399; border: 1px solid rgba(16, 185, 129, 0.25); }
 .pill.manual { background: rgba(245, 158, 11, 0.1); color: var(--amber); border: 1px solid rgba(245, 158, 11, 0.25); }
 .pill.liveness { background: rgba(16, 185, 129, 0.1); color: #34D399; border: 1px solid rgba(16, 185, 129, 0.25); }
+.pill.danger { background: var(--danger-soft); color: #FCA5A5; border: 1px solid rgba(239, 68, 68, 0.35); }
+.tab-count.danger { background: var(--danger-soft); color: #FCA5A5; border: 1px solid rgba(239, 68, 68, 0.4); }
 
 /* Radio Pill Selector */
 .branch-pills { display: flex; gap: 8px; flex-wrap: wrap; }

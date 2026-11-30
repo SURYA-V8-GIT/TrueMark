@@ -144,6 +144,30 @@
     border-color: rgba(56, 189, 248, 0.45);
   }
 
+  .spoof-alert-banner {
+    position: absolute;
+    left: 50%;
+    bottom: 14px;
+    transform: translateX(-50%) translateY(8px);
+    min-width: min(92%, 480px);
+    max-width: 92%;
+    padding: 11px 16px;
+    border-radius: 12px;
+    background: rgba(127, 29, 29, 0.92);
+    border: 1px solid rgba(239, 68, 68, 0.78);
+    backdrop-filter: blur(10px);
+    box-shadow: 0 14px 30px -10px rgba(0, 0, 0, 0.88);
+    color: #FEE2E2;
+    font-size: 13px;
+    font-weight: 600;
+    text-align: center;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.16s ease, transform 0.16s ease;
+    z-index: 6;
+  }
+  .spoof-alert-banner.visible { opacity: 1; transform: translateX(-50%) translateY(0); }
+
   .telemetry-bar {
     display: flex;
     justify-content: space-between;
@@ -259,6 +283,10 @@
           </div>
           <span class="vc-pill" id="vc-pill"></span>
         </div>
+
+        <div class="spoof-alert-banner" id="spoof-alert-banner" role="alert">
+          Fake Attempt Blocked &mdash; Mobile screen or photo detected. Attendance NOT marked.
+        </div>
       </div>
 
       <div class="telemetry-bar">
@@ -267,8 +295,12 @@
           <span>Latency: <span class="metric-val" id="latency-val">&mdash; ms</span></span>
           <span>Faces: <span class="metric-val" id="faces-val">0</span></span>
           <span>EAR: <span class="metric-val" id="ear-val">&mdash;</span></span>
+          <span>Spoof Score: <span class="metric-val" id="spoof-val">0.00</span></span>
         </div>
-        <span id="mode-caption">Strict Anti-Spoof (Blink Required)</span>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span class="pill face" id="shield-pill">Mobile Screen Shield: Active</span>
+          <span id="mode-caption">Strict Anti-Spoof (Live Challenge)</span>
+        </div>
       </div>
 
       <div class="status-row">
@@ -319,6 +351,10 @@ let livenessRequired = true;
 let audioMuted = localStorage.getItem('va_muted') === '1';
 let audioCtx = null;
 let lastWarnSoundAt = 0;
+let lastSpoofBuzzAt = 0;
+let spoofHideTimer = null;
+let spoofShieldEnabled = true;
+let spoofSensitivity = 'balanced';
 let fpsTimestamps = [];
 let pendingHudArgs = null;
 let rafScheduled = false;
@@ -345,6 +381,9 @@ const fpsVal = document.getElementById('fps-val');
 const latencyVal = document.getElementById('latency-val');
 const facesVal = document.getElementById('faces-val');
 const earVal = document.getElementById('ear-val');
+const spoofVal = document.getElementById('spoof-val');
+const shieldPill = document.getElementById('shield-pill');
+const spoofBanner = document.getElementById('spoof-alert-banner');
 const modeCaption = document.getElementById('mode-caption');
 
 function toggleFullscreen() {
@@ -404,6 +443,12 @@ function playWarningTone() {
   lastWarnSoundAt = now;
   playToneSequence([240, 190], 0.12, 0.11, 'triangle', 0.07);
 }
+function playSpoofBuzzTone() {
+  const now = Date.now();
+  if (now - lastSpoofBuzzAt < 2500) return;
+  lastSpoofBuzzAt = now;
+  playToneSequence([135, 110], 0.16, 0.17, 'sawtooth', 0.075);
+}
 
 function updateAudioButton() {
   audioToggleBtn.textContent = audioMuted ? 'Sound: Muted' : 'Sound: On';
@@ -417,12 +462,19 @@ audioToggleBtn.addEventListener('click', () => {
 updateAudioButton();
 
 // ---- Liveness Mode Setting ----
+function renderShieldPill() {
+  shieldPill.textContent = spoofShieldEnabled
+    ? 'Mobile Screen Shield: Active'
+    : 'Mobile Screen Shield: Off';
+  shieldPill.className = spoofShieldEnabled ? 'pill face' : 'pill';
+}
+
 function renderLivenessToggle() {
   strictBtn.className = livenessRequired ? 'active-strict' : '';
   kioskBtn.className = !livenessRequired ? 'active-kiosk' : '';
   modeCaption.textContent = livenessRequired
-    ? 'Strict Anti-Spoof (Blink Required)'
-    : 'Fast Kiosk Mode (Instant Match)';
+    ? 'Strict Anti-Spoof (Live Challenge)'
+    : 'Fast Kiosk Mode (+ Screen Shield)';
 }
 
 async function loadSettings() {
@@ -430,8 +482,20 @@ async function loadSettings() {
     const res = await fetch('/api/settings');
     const data = await res.json();
     livenessRequired = Boolean(data.liveness_required);
+    spoofShieldEnabled = data.spoof_shield_enabled !== false;
+    spoofSensitivity = data.spoof_sensitivity || 'balanced';
     renderLivenessToggle();
+    renderShieldPill();
   } catch {}
+}
+
+function showSpoofAlertBanner() {
+  verifiedCard.classList.remove('visible');
+  spoofBanner.classList.add('visible');
+  clearTimeout(spoofHideTimer);
+  spoofHideTimer = setTimeout(() => {
+    spoofBanner.classList.remove('visible');
+  }, 3200);
 }
 
 async function setLivenessMode(required) {
@@ -477,6 +541,7 @@ function showVerifiedCard(face) {
   }
 
   clearTimeout(cardHideTimer);
+  clearTimeout(spoofHideTimer);
   cardHideTimer = setTimeout(() => {
     verifiedCard.classList.remove('visible');
     lastCardKey = '';
@@ -569,6 +634,9 @@ function drawCornerBrackets(ctx, x, y, w, h, color, len = 18) {
 }
 
 function facePalette(face) {
+  if (face.state === 'spoof_blocked') {
+    return { color: '#EF4444', fill: 'rgba(239, 68, 68, 0.16)', label: 'SPOOF BLOCKED — PHONE / PHOTO' };
+  }
   if (face.state === 'marked') {
     return { color: '#10B981', fill: 'rgba(16, 185, 129, 0.08)', label: face.display_label || 'Attendance Marked ✓' };
   }
@@ -621,6 +689,11 @@ function renderHudOverlay(faces, frameW, frameH) {
 
     ctx.fillStyle = fill;
     ctx.fillRect(dx, dy, dw, dh);
+    if (face.state === 'spoof_blocked') {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(dx, dy, dw, dh);
+    }
     drawCornerBrackets(ctx, dx, dy, dw, dh, color);
 
     ctx.font = '600 12px "Cascadia Mono", Consolas, monospace';
@@ -757,8 +830,16 @@ function captureAndSend() {
       facesVal.textContent = String(faces.length);
       scheduleHudRender(faces, data.frame_width || snap.width, data.frame_height || snap.height);
 
+      if (typeof data.spoof_shield_enabled === 'boolean') {
+        spoofShieldEnabled = data.spoof_shield_enabled;
+        if (data.spoof_sensitivity) spoofSensitivity = data.spoof_sensitivity;
+        renderShieldPill();
+      }
+
       if (!data.face_detected || faces.length === 0) {
         earVal.textContent = '—';
+        spoofVal.textContent = '0.00';
+        spoofVal.style.color = '';
         hudBanner.textContent = data.message || 'Scanning for faces…';
         hudBanner.className = 'hud-pill';
         return;
@@ -766,7 +847,13 @@ function captureAndSend() {
 
       const primary = faces[0];
       earVal.textContent = primary.ear != null ? primary.ear.toFixed(2) : '—';
+      const sc = primary.spoof_score != null ? Number(primary.spoof_score) : 0;
+      spoofVal.textContent = sc.toFixed(2);
+      spoofVal.style.color = primary.spoof_blocked
+        ? 'var(--danger)'
+        : (primary.spoof_borderline ? 'var(--amber)' : 'var(--emerald)');
 
+      let anySpoofBlocked = false;
       let anyMarked = false;
       let anyCheckedOut = false;
       let anyBlinkPrompt = false;
@@ -774,6 +861,10 @@ function captureAndSend() {
       let cardCandidate = null;
 
       faces.forEach(f => {
+        if (f.state === 'spoof_blocked' || f.spoof_blocked) {
+          anySpoofBlocked = true;
+          return;
+        }
         if (f.matched && f.person) {
           cardCandidate = cardCandidate || f;
           if (f.logged && f.state === 'marked') {
@@ -788,17 +879,24 @@ function captureAndSend() {
         if (f.state === 'unknown' || f.is_static) anyUnknownOrStatic = true;
       });
 
-      if (cardCandidate) showVerifiedCard(cardCandidate);
+      if (anySpoofBlocked) {
+        showSpoofAlertBanner();
+        playSpoofBuzzTone();
+      } else {
+        if (cardCandidate) showVerifiedCard(cardCandidate);
+        if (anyCheckedOut) playCheckOutChime();
+        else if (anyMarked) playCheckInChime();
+        else if (anyUnknownOrStatic && !anyBlinkPrompt) playWarningTone();
+      }
 
-      if (anyCheckedOut) playCheckOutChime();
-      else if (anyMarked) playCheckInChime();
-      else if (anyUnknownOrStatic && !anyBlinkPrompt) playWarningTone();
-
-      if (primary.is_static) {
-        hudBanner.textContent = 'Static image detected — Blink to confirm';
+      if (primary.state === 'spoof_blocked' || primary.spoof_blocked) {
+        hudBanner.textContent = 'SPOOF BLOCKED — Mobile Screen / Photo Detected';
+        hudBanner.className = 'hud-pill danger';
+      } else if (primary.is_static) {
+        hudBanner.textContent = 'Static image detected — Live check required';
         hudBanner.className = 'hud-pill danger';
       } else if (anyBlinkPrompt) {
-        hudBanner.textContent = 'Verifying… Blink to confirm';
+        hudBanner.textContent = primary.display_label || 'Verifying… Blink to confirm';
         hudBanner.className = 'hud-pill warn';
       } else if (primary.state === 'marked' || primary.state === 'already_marked' || primary.state === 'checked_out') {
         hudBanner.textContent = primary.display_label;

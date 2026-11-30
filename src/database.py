@@ -13,11 +13,12 @@ Schema:
 
 import csv
 from datetime import date, datetime, timedelta
+import json
 import math
 from pathlib import Path
 import sqlite3
 import threading
-from typing import Optional
+from typing import Optional, Sequence
 
 import numpy as np
 
@@ -28,6 +29,7 @@ from .config import (
     DEFAULT_EXPORT_CSV,
     DEFAULT_SETTINGS,
     VALID_BRANCHES,
+    VALID_SPOOF_SENSITIVITIES,
     ensure_directories,
 )
 
@@ -140,6 +142,17 @@ def init_db() -> None:
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS spoof_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                date TEXT NOT NULL,
+                timestamp TEXT NOT NULL,
+                spoof_score REAL NOT NULL,
+                triggers TEXT NOT NULL,
+                sensitivity TEXT NOT NULL,
+                mode TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_spoof_logs_date ON spoof_logs(date);
             """
         )
 
@@ -271,6 +284,15 @@ def get_settings() -> dict:
         "liveness_required": _parse_bool(
             raw.get("liveness_required", DEFAULT_SETTINGS["liveness_required"])
         ),
+        "spoof_shield_enabled": _parse_bool(
+            raw.get("spoof_shield_enabled", DEFAULT_SETTINGS["spoof_shield_enabled"])
+        ),
+        "spoof_sensitivity": (
+            raw.get("spoof_sensitivity", DEFAULT_SETTINGS["spoof_sensitivity"]).strip().lower()
+            if raw.get("spoof_sensitivity", DEFAULT_SETTINGS["spoof_sensitivity"]).strip().lower()
+            in VALID_SPOOF_SENSITIVITIES
+            else DEFAULT_SETTINGS["spoof_sensitivity"]
+        ),
     }
 
 
@@ -320,6 +342,19 @@ def update_settings(updates: dict) -> dict:
         to_save["liveness_required"] = (
             "true" if _parse_bool(updates["liveness_required"]) else "false"
         )
+
+    if "spoof_shield_enabled" in updates and updates["spoof_shield_enabled"] is not None:
+        to_save["spoof_shield_enabled"] = (
+            "true" if _parse_bool(updates["spoof_shield_enabled"]) else "false"
+        )
+
+    if "spoof_sensitivity" in updates and updates["spoof_sensitivity"] is not None:
+        sens = str(updates["spoof_sensitivity"]).strip().lower()
+        if sens not in VALID_SPOOF_SENSITIVITIES:
+            raise ValueError(
+                f"spoof_sensitivity must be one of {', '.join(VALID_SPOOF_SENSITIVITIES)}."
+            )
+        to_save["spoof_sensitivity"] = sens
 
     if to_save:
         conn = get_connection()
@@ -1301,6 +1336,7 @@ def get_summary_stats(
         "attendance_rate_pct": rate,
         "last_scan": get_last_scan_timestamp(branch=bf),
         "branch_breakdown": get_branch_breakdown(target),
+        "blocked_spoofs_today": count_spoof_logs_for_date(target),
     }
 
 
@@ -1842,3 +1878,132 @@ def export_attendance_csv(
             )
 
     return output_path, len(records)
+
+
+# ---------------------------------------------------------------------------
+# Spoof Attempt Audit Logs
+# ---------------------------------------------------------------------------
+
+
+def _parse_triggers(raw_triggers: str) -> list[str]:
+    if not raw_triggers:
+        return []
+    try:
+        parsed = json.loads(raw_triggers)
+        if isinstance(parsed, list):
+            return [str(t) for t in parsed if str(t).strip()]
+    except (ValueError, TypeError):
+        pass
+    return [p.strip() for p in str(raw_triggers).split(",") if p.strip()]
+
+
+def log_spoof_attempt(
+    spoof_score: float,
+    triggers: Sequence[str],
+    sensitivity: str = "balanced",
+    mode: str = "strict",
+    now: Optional[datetime] = None,
+) -> dict:
+    """Persist a blocked presentation attack attempt in SQLite `spoof_logs`."""
+    dt = datetime.now() if now is None else now
+    date_str = dt.date().isoformat()
+    ts_str = dt.isoformat()
+    score_val = round(float(spoof_score), 3)
+    trig_list = [str(t) for t in triggers if str(t).strip()]
+    trig_json = json.dumps(trig_list)
+
+    conn = get_connection()
+    try:
+        cur = conn.execute(
+            """
+            INSERT INTO spoof_logs (date, timestamp, spoof_score, triggers, sensitivity, mode)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (date_str, ts_str, score_val, trig_json, str(sensitivity), str(mode)),
+        )
+        conn.commit()
+        rec_id = cur.lastrowid
+    finally:
+        conn.close()
+
+    return {
+        "id": rec_id,
+        "date": date_str,
+        "timestamp": ts_str,
+        "time": _format_hhmm(ts_str),
+        "spoof_score": score_val,
+        "spoof_pct": int(round(score_val * 100.0)),
+        "triggers": trig_list,
+        "sensitivity": str(sensitivity),
+        "mode": str(mode),
+    }
+
+
+def count_spoof_logs_for_date(date_str: Optional[str] = None) -> int:
+    """Return total blocked spoof attempts logged on `date_str`."""
+    target = date_str or datetime.now().date().isoformat()
+    conn = get_connection()
+    try:
+        row = conn.execute(
+            "SELECT COUNT(*) FROM spoof_logs WHERE date = date(?)",
+            (target,),
+        ).fetchone()
+        return int(row[0]) if row else 0
+    except sqlite3.OperationalError:
+        return 0
+    finally:
+        conn.close()
+
+
+def get_spoof_logs(date_str: Optional[str] = None) -> dict:
+    """Return blocked spoof attempts for `date_str` ordered newest first, plus total."""
+    target = date_str or datetime.now().date().isoformat()
+    conn = get_connection()
+    try:
+        rows = conn.execute(
+            """
+            SELECT id, date, timestamp, spoof_score, triggers, sensitivity, mode
+            FROM spoof_logs
+            WHERE date = date(?)
+            ORDER BY timestamp DESC, id DESC
+            """,
+            (target,),
+        ).fetchall()
+    except sqlite3.OperationalError:
+        rows = []
+    finally:
+        conn.close()
+
+    logs = []
+    for rec_id, d_val, ts_val, score_val, trig_raw, sens_val, mode_val in rows:
+        score_f = round(float(score_val), 3)
+        logs.append(
+            {
+                "id": rec_id,
+                "date": d_val,
+                "timestamp": ts_val,
+                "time": _format_hhmm(ts_val),
+                "spoof_score": score_f,
+                "spoof_pct": int(round(score_f * 100.0)),
+                "triggers": _parse_triggers(trig_raw),
+                "sensitivity": sens_val,
+                "mode": mode_val,
+            }
+        )
+    return {
+        "date": target,
+        "total": len(logs),
+        "logs": logs,
+    }
+
+
+def clear_spoof_logs(date_str: Optional[str] = None) -> int:
+    """Delete blocked spoof audit entries for `date_str`, returning deleted count."""
+    target = date_str or datetime.now().date().isoformat()
+    conn = get_connection()
+    try:
+        cur = conn.execute("DELETE FROM spoof_logs WHERE date = date(?)", (target,))
+        conn.commit()
+        return int(cur.rowcount)
+    finally:
+        conn.close()

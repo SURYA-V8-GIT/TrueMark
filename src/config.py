@@ -52,7 +52,7 @@ CLAHE_DARK_THRESHOLD = 65.0
 CLAHE_BRIGHT_THRESHOLD = 210.0
 QUALITY_WARN_BLUR_VARIANCE = 25.0
 
-# Liveness / Anti-Spoofing (EAR blink + micro-movement variance)
+# Liveness / Anti-Spoofing (EAR blink + head-turn + micro-movement variance)
 LEFT_EYE_LANDMARKS = (33, 160, 158, 133, 153, 144)
 RIGHT_EYE_LANDMARKS = (362, 385, 387, 263, 373, 380)
 EAR_BLINK_LOW = 0.225
@@ -63,6 +63,23 @@ LIVENESS_POSE_WINDOW = 8
 LIVENESS_MIN_POSE_STD = 0.15
 LIVENESS_MIN_EAR_STD = 0.004
 LIVENESS_VERIFICATION_TTL_SECONDS = 12.0
+HEAD_TURN_CHALLENGE_MIN_DEG = 10.0
+
+# Mobile Screen & Photo Presentation Attack Detection (Passive Shield)
+VALID_SPOOF_SENSITIVITIES = ("relaxed", "balanced", "strict")
+SPOOF_SENSITIVITY_PRESETS = {
+    "strict": {"block": 0.46, "borderline": 0.32},
+    "balanced": {"block": 0.56, "borderline": 0.40},
+    "relaxed": {"block": 0.66, "borderline": 0.48},
+}
+SPOOF_SIGNAL_WEIGHTS = {
+    "bezel": 0.34,
+    "moire": 0.24,
+    "color_glare": 0.22,
+    "flatness": 0.20,
+}
+SPOOF_ROLLING_WINDOW = 3
+SPOOF_LOG_COOLDOWN_SECONDS = 10.0
 
 # Default persisted application settings
 DEFAULT_SETTINGS = {
@@ -72,6 +89,8 @@ DEFAULT_SETTINGS = {
     "checkout_enabled": False,
     "recognition_threshold": 0.68,
     "liveness_required": True,
+    "spoof_shield_enabled": True,
+    "spoof_sensitivity": "balanced",
 }
 
 # OpenCV CLI capture settings

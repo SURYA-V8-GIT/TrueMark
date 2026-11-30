@@ -236,6 +236,10 @@ class HeadPoseEstimator:
                     "right_ear": right_ear,
                     "center": (cx, cy),
                     "bbox": (int(lx1), int(ly1), int(lx2), int(ly2)),
+                    "landmarks": [
+                        (float(lm.x), float(lm.y), float(getattr(lm, "z", 0.0)))
+                        for lm in landmarks
+                    ],
                 }
             )
         return analyzed

@@ -257,6 +257,9 @@
       <button type="button" class="tab-btn" data-tab="trends">
         Trends (Last 7 Days)
       </button>
+      <button type="button" class="tab-btn" data-tab="spoofs">
+        Blocked Attempts <span class="tab-count" id="count-spoofs">0</span>
+      </button>
     </div>
     <input type="search" class="search-input" id="table-search" placeholder="Search name, roll no, branch…" aria-label="Search table">
   </div>
@@ -296,6 +299,17 @@
     </div>
     <div class="chart-wrap" id="trends-svg-wrap"></div>
     <div class="table-wrap" id="trends-table-wrap" style="margin-top:14px;"></div>
+  </section>
+
+  <section class="panel tab-panel" id="tab-spoofs" style="display:none;">
+    <div class="panel-head">
+      <h2>Blocked Spoof Attempts</h2>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <span class="mono" id="spoofs-date-label"></span>
+        <button type="button" class="btn btn-sm btn-danger-ghost" id="clear-spoofs-btn">Clear Logs</button>
+      </div>
+    </div>
+    <div class="table-wrap" id="spoofs-table-wrap"></div>
   </section>
 
   <footer class="footer">
@@ -442,9 +456,33 @@
       <div class="switch-row">
         <div>
           <span class="switch-title">Strict Anti-Spoof Mode (Liveness)</span>
-          <span class="switch-sub">Require EAR blink verification before marking attendance</span>
+          <span class="switch-sub">Require EAR blink or head-turn challenge before marking</span>
         </div>
         <input type="checkbox" id="set-liveness" style="width:20px;height:20px;accent-color:#10B981;">
+      </div>
+      <div class="switch-row">
+        <div>
+          <span class="switch-title">Mobile Screen Shield (Anti-Spoof)</span>
+          <span class="switch-sub">Passively block phone screens and printed photos in all modes</span>
+        </div>
+        <input type="checkbox" id="set-spoof-shield" style="width:20px;height:20px;accent-color:#10B981;">
+      </div>
+      <div class="form-group">
+        <label>Spoof Sensitivity</label>
+        <div class="branch-pills" role="radiogroup" aria-label="Spoof sensitivity">
+          <label class="branch-pill">
+            <input type="radio" name="set-spoof-sensitivity" value="relaxed">
+            <span>Relaxed</span>
+          </label>
+          <label class="branch-pill">
+            <input type="radio" name="set-spoof-sensitivity" value="balanced">
+            <span>Balanced</span>
+          </label>
+          <label class="branch-pill">
+            <input type="radio" name="set-spoof-sensitivity" value="strict">
+            <span>Strict</span>
+          </label>
+        </div>
       </div>
       <div class="switch-row">
         <div>
@@ -488,6 +526,7 @@ let cachedRoster = [];
 let cachedSummary = null;
 let cachedSettings = null;
 let cachedTrends = [];
+let cachedSpoofs = [];
 let confirmCallback = null;
 
 // Change-detection signatures prevent periodic table flicker
@@ -495,6 +534,7 @@ let lastArrivalsSig = '';
 let lastAbsentSig = '';
 let lastRosterSig = '';
 let lastTrendsSig = '';
+let lastSpoofsSig = '';
 
 const datePicker = document.getElementById('date-picker');
 const rangeStart = document.getElementById('range-start');
@@ -529,6 +569,7 @@ function setActiveDate(dateIso) {
   lastArrivalsSig = '';
   lastAbsentSig = '';
   lastTrendsSig = '';
+  lastSpoofsSig = '';
   refreshAll();
 }
 
@@ -592,6 +633,12 @@ async function refreshSummary() {
   document.getElementById('stat-excused-sub').textContent = `${data.excused_today} excused`;
   document.getElementById('stat-rate').textContent = `${data.attendance_rate_pct}%`;
   document.getElementById('last-scan').textContent = data.last_scan ? VA.formatTime(data.last_scan) : '—';
+  const spoofBadge = document.getElementById('count-spoofs');
+  if (spoofBadge) {
+    const cnt = Number(data.blocked_spoofs_today || 0);
+    spoofBadge.textContent = String(cnt);
+    spoofBadge.classList.toggle('danger', cnt > 0);
+  }
   renderBranchBreakdown(data.branch_breakdown);
 }
 
@@ -642,6 +689,23 @@ async function refreshTrends(forceRender = false) {
   lastTrendsSig = sig;
   cachedTrends = rows;
   renderTrends();
+}
+
+async function refreshSpoofs(forceRender = false) {
+  const date = datePicker.value || VA.localDateIso();
+  document.getElementById('spoofs-date-label').textContent = date;
+  const res = await fetch(`/api/spoof-logs?date=${encodeURIComponent(date)}`);
+  const data = await res.json();
+  const rows = data.logs || [];
+  const sig = JSON.stringify(rows) + '|' + tableSearch.value;
+  const badge = document.getElementById('count-spoofs');
+  const cnt = Number(data.total != null ? data.total : rows.length);
+  badge.textContent = String(cnt);
+  badge.classList.toggle('danger', cnt > 0);
+  if (!forceRender && sig === lastSpoofsSig) return;
+  lastSpoofsSig = sig;
+  cachedSpoofs = rows;
+  renderSpoofs();
 }
 
 async function loadSettings() {
@@ -953,6 +1017,85 @@ function renderRoster() {
   });
 }
 
+const SPOOF_SIGNAL_LABELS = {
+  screen_bezel: 'Screen Bezel',
+  moire_pattern: 'Moiré Pattern',
+  screen_glare: 'Screen Glare',
+  planar_motion: 'Flat / 2D Motion'
+};
+
+function formatSpoofTrigger(key) {
+  return SPOOF_SIGNAL_LABELS[key] || key.replace(/_/g, ' ');
+}
+
+function renderSpoofs() {
+  const wrap = document.getElementById('spoofs-table-wrap');
+  const q = searchQuery();
+  const rows = q
+    ? cachedSpoofs.filter(r => {
+        const labels = (r.triggers || []).map(formatSpoofTrigger).join(' ').toLowerCase();
+        return labels.includes(q)
+          || (r.triggers || []).join(' ').toLowerCase().includes(q)
+          || String(r.mode || '').toLowerCase().includes(q)
+          || String(r.sensitivity || '').toLowerCase().includes(q)
+          || VA.formatTime(r.timestamp).toLowerCase().includes(q);
+      })
+    : cachedSpoofs;
+
+  if (cachedSpoofs.length === 0) {
+    wrap.innerHTML = '<div class="empty-state">No fake or mobile-screen attempts blocked for this date.</div>';
+    return;
+  }
+  if (rows.length === 0) {
+    wrap.innerHTML = '<div class="empty-state">No blocked attempts match your filter.</div>';
+    return;
+  }
+
+  wrap.innerHTML = `
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Time</th>
+          <th>Detected Signals</th>
+          <th>Spoof Score</th>
+          <th>Sensitivity</th>
+          <th>Mode</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rows.map(r => `
+          <tr>
+            <td class="mono">${VA.formatTime(r.timestamp)}</td>
+            <td>
+              <div class="actions-cell">
+                ${(r.triggers && r.triggers.length)
+                  ? r.triggers.map(t => `<span class="pill danger">${VA.escapeHtml(formatSpoofTrigger(t))}</span>`).join('')
+                  : '<span class="pill danger">Screen Spoof</span>'}
+              </div>
+            </td>
+            <td class="mono" style="color:var(--danger);font-weight:600;">${Number(r.spoof_pct != null ? r.spoof_pct : Math.round((r.spoof_score || 0) * 100))}%</td>
+            <td><span class="pill">${VA.escapeHtml(r.sensitivity || 'balanced')}</span></td>
+            <td><span class="pill">${VA.escapeHtml(r.mode === 'strict' ? 'Strict Anti-Spoof' : 'Fast Kiosk')}</span></td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+  `;
+}
+
+document.getElementById('clear-spoofs-btn').addEventListener('click', () => {
+  const date = datePicker.value || VA.localDateIso();
+  openConfirmModal(
+    'Clear Blocked Spoof Logs',
+    `Delete all blocked spoof log entries recorded for ${date}?`,
+    async () => {
+      await fetch(`/api/spoof-logs?date=${encodeURIComponent(date)}`, { method: 'DELETE' });
+      VA.toast('Blocked spoof logs cleared.', 'info');
+      refreshAll(true);
+    }
+  );
+});
+
 function renderTrends() {
   const svgWrap = document.getElementById('trends-svg-wrap');
   const tblWrap = document.getElementById('trends-table-wrap');
@@ -1212,6 +1355,7 @@ function setActiveTab(tabName) {
     p.style.display = p.id === `tab-${tabName}` ? 'block' : 'none';
   });
   if (tabName === 'trends') refreshTrends(true);
+  if (tabName === 'spoofs') refreshSpoofs(true);
 }
 
 document.querySelectorAll('.tab-btn').forEach(btn => {
@@ -1241,6 +1385,11 @@ async function openSettingsModal() {
   threshRange.value = cachedSettings.recognition_threshold;
   threshVal.textContent = Number(cachedSettings.recognition_threshold).toFixed(2);
   document.getElementById('set-liveness').checked = Boolean(cachedSettings.liveness_required);
+  document.getElementById('set-spoof-shield').checked = cachedSettings.spoof_shield_enabled !== false;
+  const curSens = cachedSettings.spoof_sensitivity || 'balanced';
+  document.querySelectorAll('input[name="set-spoof-sensitivity"]').forEach(r => {
+    r.checked = r.value === curSens;
+  });
   checkoutEnabledChk.checked = Boolean(cachedSettings.checkout_enabled);
   cooldownGroup.style.opacity = checkoutEnabledChk.checked ? '1' : '0.5';
   settingsMsg.textContent = '';
@@ -1264,6 +1413,8 @@ document.getElementById('settings-form').addEventListener('submit', async (e) =>
     checkout_enabled: checkoutEnabledChk.checked,
     recognition_threshold: Number(threshRange.value),
     liveness_required: document.getElementById('set-liveness').checked,
+    spoof_shield_enabled: document.getElementById('set-spoof-shield').checked,
+    spoof_sensitivity: (document.querySelector('input[name="set-spoof-sensitivity"]:checked') || { value: 'balanced' }).value,
   };
   const res = await fetch('/api/settings', {
     method: 'PUT',
@@ -1353,6 +1504,7 @@ tableSearch.addEventListener('input', VA.debounce(() => {
   renderArrivals();
   renderAbsent();
   renderRoster();
+  renderSpoofs();
 }, 150));
 
 function refreshAll(forceRender = false) {
@@ -1360,6 +1512,7 @@ function refreshAll(forceRender = false) {
   refreshArrivals(forceRender);
   refreshAbsent(forceRender);
   refreshRoster(forceRender);
+  refreshSpoofs(forceRender);
   if (activeTab === 'trends') refreshTrends(forceRender);
 }
 

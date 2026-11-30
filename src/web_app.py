@@ -63,6 +63,7 @@ from .face_detector import (
 from .face_embedder import EmbeddingCache, get_embedding, warmup_embedder
 from .liveness import LivenessVerifier
 from .model_loader import download_models, models_ready
+from .spoof_detector import MobileScreenSpoofDetector
 
 app = Flask(
     __name__,
@@ -87,6 +88,11 @@ _detector_lock = threading.RLock()
 
 _embedding_cache = EmbeddingCache()
 _liveness = LivenessVerifier()
+_spoof_detector = MobileScreenSpoofDetector()
+
+def _clear_runtime_trackers() -> None:
+    _liveness.clear_session()
+    _spoof_detector.clear_session()
 
 _engine_lock = threading.RLock()
 _engine_state = {
@@ -379,6 +385,19 @@ def api_attendance_export():
     )
 
 
+@app.route("/api/spoof-logs", methods=["GET"])
+def api_get_spoof_logs():
+    date_str = request.args.get("date") or datetime.now().date().isoformat()
+    return jsonify(db.get_spoof_logs(date_str))
+
+
+@app.route("/api/spoof-logs", methods=["DELETE"])
+def api_delete_spoof_logs():
+    date_str = request.args.get("date") or datetime.now().date().isoformat()
+    deleted = db.clear_spoof_logs(date_str)
+    return jsonify({"ok": True, "date": date_str, "deleted": deleted})
+
+
 @app.route("/api/roster")
 def api_roster():
     branch = request.args.get("branch")
@@ -412,7 +431,7 @@ def api_roster_edit(person_id: int):
         return jsonify({"ok": False, "error": err}), code
 
     _invalidate_embeddings_cache()
-    _liveness.clear_session()
+    _clear_runtime_trackers()
     return jsonify({"ok": True, "member": db.get_person_by_id(person_id)})
 
 
@@ -569,7 +588,7 @@ def api_enroll_capture():
         db.add_embedding(person_id, embedding, pose_label=pose_label)
 
     _invalidate_embeddings_cache()
-    _liveness.clear_session()
+    _clear_runtime_trackers()
 
     embedding_count = len([e for e in db.get_all_embeddings() if e[0] == person_id])
     return jsonify(
@@ -606,7 +625,7 @@ def api_rename_person(name):
         return jsonify({"ok": False, "error": err or "Could not update member."}), 400
 
     _invalidate_embeddings_cache()
-    _liveness.clear_session()
+    _clear_runtime_trackers()
     return jsonify({"ok": True})
 
 
@@ -614,7 +633,7 @@ def api_rename_person(name):
 def api_delete_person(name):
     ok = db.delete_person(name)
     _invalidate_embeddings_cache()
-    _liveness.clear_session()
+    _clear_runtime_trackers()
     return jsonify({"ok": ok})
 
 
@@ -629,11 +648,14 @@ def _build_unverified_face(
     state: str,
     display_label: str,
     live,
+    spoof: Optional[dict] = None,
 ) -> dict:
     """
     Build a strictly neutral pre-verification face payload with ZERO identity
     fields (`name`, `roll_no`, `branch`, or `person` are never emitted).
     """
+    sp = spoof or {}
+    is_spoof = state == "spoof_blocked" or bool(sp.get("is_spoof", False))
     return {
         "track_id": track_id,
         "bbox": bbox,
@@ -641,10 +663,16 @@ def _build_unverified_face(
         "display_label": display_label,
         "matched": False,
         "logged": False,
-        "liveness_status": live.status,
-        "liveness_verified": live.liveness_verified,
+        "liveness_status": "spoof_blocked" if is_spoof else live.status,
+        "liveness_verified": False if is_spoof else live.liveness_verified,
+        "challenge": live.challenge_type,
         "is_static": live.is_static,
         "ear": live.ear,
+        "spoof_blocked": is_spoof,
+        "spoof_borderline": bool(sp.get("borderline", False)),
+        "spoof_score": float(sp.get("spoof_score", 0.0)),
+        "spoof_triggers": list(sp.get("triggers", [])),
+        "spoof_signals": dict(sp.get("signals", {})),
     }
 
 
@@ -658,6 +686,8 @@ def _build_verified_face(
     is_static: bool,
     ear: Optional[float],
     liveness_required: bool,
+    spoof: Optional[dict] = None,
+    challenge: str = "blink",
 ) -> dict:
     """Build a finalized face payload after both identity and liveness are confirmed."""
     state = scan["state"]
@@ -668,6 +698,7 @@ def _build_verified_face(
     else:
         display_label = f"Already Marked ({scan['marked_time']})"
 
+    sp = spoof or {}
     person_payload = {
         "id": person_id,
         "name": person_meta["name"],
@@ -696,8 +727,14 @@ def _build_verified_face(
             else ("kiosk_mode" if not liveness_required else "verified")
         ),
         "liveness_verified": liveness_verified,
+        "challenge": challenge,
         "is_static": is_static,
         "ear": ear,
+        "spoof_blocked": False,
+        "spoof_borderline": bool(sp.get("borderline", False)),
+        "spoof_score": float(sp.get("spoof_score", 0.0)),
+        "spoof_triggers": list(sp.get("triggers", [])),
+        "spoof_signals": dict(sp.get("signals", {})),
     }
 
 
@@ -718,6 +755,8 @@ def api_recognize_frame():
     liveness_required = bool(settings["liveness_required"])
     checkout_enabled = bool(settings["checkout_enabled"])
     threshold = float(settings["recognition_threshold"])
+    spoof_shield_enabled = bool(settings.get("spoof_shield_enabled", True))
+    spoof_sensitivity = str(settings.get("spoof_sensitivity", "balanced"))
 
     cache = _stored_cache()
     if not cache:
@@ -729,6 +768,8 @@ def api_recognize_frame():
                 "frame_width": w,
                 "frame_height": h,
                 "liveness_required": liveness_required,
+                "spoof_shield_enabled": spoof_shield_enabled,
+                "spoof_sensitivity": spoof_sensitivity,
                 "latency_ms": round((time.perf_counter() - t_start) * 1000.0, 1),
                 "message": "No members enrolled yet.",
             }
@@ -747,6 +788,8 @@ def api_recognize_frame():
                 "frame_width": w,
                 "frame_height": h,
                 "liveness_required": liveness_required,
+                "spoof_shield_enabled": spoof_shield_enabled,
+                "spoof_sensitivity": spoof_sensitivity,
                 "latency_ms": round((time.perf_counter() - t_start) * 1000.0, 1),
             }
         )
@@ -756,12 +799,14 @@ def api_recognize_frame():
 
     for face in detected:
         bbox = face["bbox"]
+        raw_bbox = face.get("raw_bbox")
         bbox_list = list(bbox)
         crop = face["crop"]
         lm = match_landmarks_to_bbox(bbox, landmarked)
         ear = lm["ear"] if lm else None
         yaw = lm["yaw"] if lm else None
         pitch = lm["pitch"] if lm else None
+        landmarks = lm.get("landmarks") if lm else None
 
         track_id = _liveness.match_or_create_track(
             session_id=session_id,
@@ -777,9 +822,58 @@ def api_recognize_frame():
             pitch=pitch,
         )
 
+        # Always run Passive Mobile Screen Shield BEFORE recognition / attendance logging
+        if spoof_shield_enabled:
+            spoof_res = _spoof_detector.evaluate(
+                frame,
+                bbox=bbox,
+                raw_bbox=raw_bbox,
+                landmarks=landmarks,
+                session_id=session_id,
+                track_id=track_id,
+                sensitivity=spoof_sensitivity,
+            )
+        else:
+            spoof_res = {
+                "is_spoof": False,
+                "borderline": False,
+                "spoof_score": 0.0,
+                "raw_score": 0.0,
+                "triggers": [],
+                "signals": {"bezel": 0.0, "moire": 0.0, "color_glare": 0.0, "flatness": 0.0},
+            }
+
+        if spoof_res["is_spoof"]:
+            _liveness.invalidate_track_verification(session_id, track_id)
+            if _liveness.should_log_spoof(session_id, track_id):
+                db.log_spoof_attempt(
+                    spoof_score=spoof_res["spoof_score"],
+                    triggers=spoof_res["triggers"],
+                    sensitivity=spoof_sensitivity,
+                    mode="strict" if liveness_required else "kiosk",
+                )
+            faces_out.append(
+                _build_unverified_face(
+                    track_id=track_id,
+                    bbox=bbox_list,
+                    state="spoof_blocked",
+                    display_label="Spoof Blocked — Mobile Screen / Photo Detected",
+                    live=live,
+                    spoof=spoof_res,
+                )
+            )
+            continue
+
+        needs_liveness_gate = liveness_required or bool(spoof_res["borderline"])
+
         # Skip redundant ArcFace inference for a recently verified track (2.5s cooldown)
         recent = _liveness.get_recent_verification(session_id, track_id, bbox)
-        if recent is not None and not checkout_enabled:
+        if (
+            recent is not None
+            and not checkout_enabled
+            and not spoof_res["is_spoof"]
+            and not (needs_liveness_gate and not live.liveness_verified)
+        ):
             scan = db.process_attendance_scan(
                 person_id=recent["person_id"],
                 confidence=recent["person_meta"]["confidence_pct"],
@@ -797,6 +891,8 @@ def api_recognize_frame():
                     is_static=live.is_static,
                     ear=live.ear,
                     liveness_required=liveness_required,
+                    spoof=spoof_res,
+                    challenge=live.challenge_type,
                 )
             )
             continue
@@ -817,6 +913,7 @@ def api_recognize_frame():
                     state="unknown",
                     display_label="Unrecognized",
                     live=live,
+                    spoof=spoof_res,
                 )
             )
             continue
@@ -834,20 +931,26 @@ def api_recognize_frame():
                     state="scanning",
                     display_label="Scanning...",
                     live=live,
+                    spoof=spoof_res,
                 )
             )
             continue
 
-        if liveness_required and not live.liveness_verified:
+        if needs_liveness_gate and not live.liveness_verified:
             faces_out.append(
                 _build_unverified_face(
                     track_id=track_id,
                     bbox=bbox_list,
                     state="blink_required",
-                    display_label="Verifying... Blink to confirm",
+                    display_label=live.challenge_prompt,
                     live=live,
+                    spoof=spoof_res,
                 )
             )
+            continue
+
+        # Hard guard: never log attendance unless passive shield & active liveness passed
+        if spoof_res["is_spoof"] or (needs_liveness_gate and not live.liveness_verified):
             continue
 
         scan = db.process_attendance_scan(
@@ -885,6 +988,8 @@ def api_recognize_frame():
                 is_static=live.is_static,
                 ear=live.ear,
                 liveness_required=liveness_required,
+                spoof=spoof_res,
+                challenge=live.challenge_type,
             )
         )
 
@@ -898,6 +1003,8 @@ def api_recognize_frame():
         "frame_width": w,
         "frame_height": h,
         "liveness_required": liveness_required,
+        "spoof_shield_enabled": spoof_shield_enabled,
+        "spoof_sensitivity": spoof_sensitivity,
         "latency_ms": latency_ms,
         "matched": primary["matched"],
         "logged": primary["logged"],
@@ -905,9 +1012,13 @@ def api_recognize_frame():
         "display_label": primary["display_label"],
         "liveness_status": primary["liveness_status"],
         "liveness_verified": primary["liveness_verified"],
+        "challenge": primary.get("challenge"),
         "ear": primary["ear"],
+        "spoof_blocked": primary.get("spoof_blocked", False),
+        "spoof_score": primary.get("spoof_score", 0.0),
+        "spoof_triggers": primary.get("spoof_triggers", []),
     }
-    if primary["matched"] and "person" in primary:
+    if primary["matched"] and not primary.get("spoof_blocked") and "person" in primary:
         response["person"] = primary["person"]
         response["action"] = primary.get("action")
         response["status"] = primary.get("status")

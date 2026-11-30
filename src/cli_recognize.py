@@ -21,6 +21,7 @@ from .face_detector import FaceDetector, HeadPoseEstimator, match_landmarks_to_b
 from .face_embedder import EmbeddingCache, cosine_distance, get_embedding
 from .liveness import LivenessVerifier
 from .model_loader import download_models, models_ready
+from .spoof_detector import MobileScreenSpoofDetector
 
 WINDOW_TITLE = f"{APP_NAME} - Live Recognition"
 
@@ -62,14 +63,18 @@ def run_recognition(camera_index: int = 0) -> None:
     settings = db.get_settings()
     threshold = float(settings["recognition_threshold"])
     liveness_required = bool(settings["liveness_required"])
+    spoof_shield_enabled = bool(settings.get("spoof_shield_enabled", True))
+    spoof_sensitivity = str(settings.get("spoof_sensitivity", "balanced"))
 
     detector = FaceDetector()
     pose_estimator = HeadPoseEstimator(num_faces=MAX_FACES_PER_FRAME)
     liveness = LivenessVerifier()
+    spoof_detector = MobileScreenSpoofDetector()
 
     print(
         f"[{APP_NAME}] Live recognition started "
-        f"(threshold={threshold:.2f}, liveness={'strict' if liveness_required else 'kiosk'}). "
+        f"(threshold={threshold:.2f}, liveness={'strict' if liveness_required else 'kiosk'}, "
+        f"screen_shield={'on:' + spoof_sensitivity if spoof_shield_enabled else 'off'}). "
         "Press 'q' to quit."
     )
 
@@ -102,6 +107,7 @@ def run_recognition(camera_index: int = 0) -> None:
                     new_overlays = []
                     for face in faces:
                         bbox = face["bbox"]
+                        raw_bbox = face.get("raw_bbox")
                         lm = match_landmarks_to_bbox(bbox, landmarked)
                         track_id = liveness.match_or_create_track(
                             "cli", bbox, diag, num_faces=len(faces)
@@ -113,6 +119,32 @@ def run_recognition(camera_index: int = 0) -> None:
                             yaw=lm["yaw"] if lm else None,
                             pitch=lm["pitch"] if lm else None,
                         )
+                        if spoof_shield_enabled:
+                            spoof_res = spoof_detector.evaluate(
+                                frame,
+                                bbox=bbox,
+                                raw_bbox=raw_bbox,
+                                landmarks=lm.get("landmarks") if lm else None,
+                                session_id="cli",
+                                track_id=track_id,
+                                sensitivity=spoof_sensitivity,
+                            )
+                        else:
+                            spoof_res = {"is_spoof": False, "borderline": False, "triggers": [], "spoof_score": 0.0}
+
+                        if spoof_res["is_spoof"]:
+                            liveness.invalidate_track_verification("cli", track_id)
+                            if liveness.should_log_spoof("cli", track_id):
+                                db.log_spoof_attempt(
+                                    spoof_score=spoof_res["spoof_score"],
+                                    triggers=spoof_res["triggers"],
+                                    sensitivity=spoof_sensitivity,
+                                    mode="strict" if liveness_required else "kiosk",
+                                )
+                            new_overlays.append((bbox, "SPOOF BLOCKED - PHONE / PHOTO", (0, 0, 255)))
+                            continue
+
+                        need_liveness = liveness_required or bool(spoof_res["borderline"])
                         embedding = get_embedding(face["crop"])
                         match = cache.match(
                             embedding, threshold=threshold, margin_ratio=MARGIN_RATIO
@@ -128,8 +160,8 @@ def run_recognition(camera_index: int = 0) -> None:
                             if cnt < needed:
                                 label = "Scanning..."
                                 color = (0, 180, 255)
-                            elif liveness_required and not live.liveness_verified:
-                                label = "Verifying... Blink to confirm"
+                            elif need_liveness and not live.liveness_verified:
+                                label = live.challenge_prompt
                                 color = (0, 180, 255)
                             else:
                                 scan = db.process_attendance_scan(

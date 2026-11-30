@@ -24,6 +24,7 @@ from src import web_app
 from src.face_detector import assess_frame_quality, normalize_lighting_clahe
 from src.face_embedder import EmbeddingCache, l2_normalize
 from src.liveness import LivenessVerifier, extract_ears_from_landmarks
+from src.spoof_detector import MobileScreenSpoofDetector
 
 
 def _make_jpeg_data_url(img_bgr: np.ndarray) -> str:
@@ -280,7 +281,7 @@ class TestLivenessAndVectorizedCache(unittest.TestCase):
         closed_ear, _, _ = extract_ears_from_landmarks(lm_closed, 640, 480)
         self.assertLess(closed_ear, 0.225)
 
-        verifier = LivenessVerifier()
+        verifier = LivenessVerifier(challenge_policy="blink")
         sid = "snappy-blink"
         tid = verifier.match_or_create_track(sid, (100, 100, 300, 300), 800.0, now=1.0)
         verifier.update(sid, tid, ear=0.28, yaw=0.0, pitch=0.0, now=1.1)
@@ -294,6 +295,31 @@ class TestLivenessAndVectorizedCache(unittest.TestCase):
             st = verifier.update("static-sess", tid_static, ear=0.29, yaw=2.0, pitch=-1.0, now=2.1 + i * 0.1)
         self.assertTrue(st.is_static)
         self.assertFalse(st.liveness_verified)
+
+    def test_liveness_turn_and_randomized_challenges(self):
+        turn_verifier = LivenessVerifier(challenge_policy="turn")
+        tid = turn_verifier.match_or_create_track("turn-sess", (100, 100, 300, 300), 800.0, now=1.0)
+        # Blinking alone must NOT satisfy a head-turn challenge (defeats blinking phone videos)
+        turn_verifier.update("turn-sess", tid, ear=0.29, yaw=1.0, pitch=0.0, now=1.1)
+        turn_verifier.update("turn-sess", tid, ear=0.18, yaw=1.5, pitch=0.1, now=1.2)
+        res_blink_only = turn_verifier.update("turn-sess", tid, ear=0.29, yaw=2.0, pitch=0.2, now=1.3)
+        self.assertFalse(res_blink_only.liveness_verified)
+        self.assertEqual(res_blink_only.challenge_type, "turn")
+        self.assertEqual(res_blink_only.challenge_prompt, "Verifying... Turn head slightly")
+
+        # Turning >= 10 degrees from initial yaw confirms liveness
+        res_turned = turn_verifier.update("turn-sess", tid, ear=0.29, yaw=13.5, pitch=0.5, now=1.4)
+        self.assertTrue(res_turned.turn_detected)
+        self.assertTrue(res_turned.liveness_verified)
+
+        # Randomized policy assigns both blink and turn challenges across tracks
+        rand_verifier = LivenessVerifier(challenge_policy="random")
+        seen = set()
+        for i in range(24):
+            rtid = rand_verifier.match_or_create_track(f"rand-{i}", (100, 100, 260, 260), 800.0, now=5.0 + i)
+            st = rand_verifier.update(f"rand-{i}", rtid, ear=0.29, yaw=0.0, pitch=0.0, now=5.1 + i)
+            seen.add(st.challenge_type)
+        self.assertEqual(seen, {"blink", "turn"})
 
     def test_vectorized_matrix_fast_track_and_clahe(self):
         cache = EmbeddingCache()
@@ -471,7 +497,10 @@ class TestSearchReimagePrivacyAndRoutes(IsolatedVisionAttendTestCase):
                 ).get_json()
                 raw_blink = json.dumps(r_blink)
                 self.assertEqual(r_blink["faces"][0]["state"], "blink_required")
-                self.assertEqual(r_blink["faces"][0]["display_label"], "Verifying... Blink to confirm")
+                self.assertIn(
+                    r_blink["faces"][0]["display_label"],
+                    ("Verifying... Blink to confirm", "Verifying... Turn head slightly"),
+                )
                 self.assertNotIn("Surya Secret", raw_blink)
                 self.assertNotIn("22CSD77", raw_blink)
                 self.assertNotIn("CSD", raw_blink)
@@ -485,9 +514,12 @@ class TestSearchReimagePrivacyAndRoutes(IsolatedVisionAttendTestCase):
                 self.assertEqual(r_unk["faces"][0]["display_label"], "Unrecognized")
 
             with patch.object(web_app, "get_embedding", return_value=emb_surya):
-                fake_pose.ear = 0.17
-                self.client.post("/api/recognize/frame", json={"image": snap_url, "session_id": "priv-1"})
-                fake_pose.ear = 0.29
+                if r_blink["faces"][0].get("challenge") == "turn":
+                    fake_pose.yaw = 14.0
+                else:
+                    fake_pose.ear = 0.17
+                    self.client.post("/api/recognize/frame", json={"image": snap_url, "session_id": "priv-1"})
+                    fake_pose.ear = 0.29
                 r_verified = self.client.post(
                     "/api/recognize/frame",
                     json={"image": snap_url, "session_id": "priv-1"},
@@ -531,6 +563,246 @@ class TestSearchReimagePrivacyAndRoutes(IsolatedVisionAttendTestCase):
         trends = self.client.get(f"/api/attendance/trends?days=7&end={today}&branch=CSD").get_json()
         self.assertEqual(len(trends), 7)
         self.assertEqual(trends[-1]["present"], 1)
+
+
+def _make_mobile_screen_frame(width: int = 640, height: int = 480) -> tuple[np.ndarray, tuple[int, int, int, int]]:
+    """
+    Create a synthetic frame depicting a face displayed inside a smartphone:
+    dark outer background, crisp rectangular dark bezel around a bright cool
+    screen interior, periodic Moire stripes, and non-eye glass specular glare.
+    """
+    img = np.full((height, width, 3), 24, dtype=np.uint8)
+    # Dark phone body / outer chassis (inside 55% expanded region around bbox)
+    cv2.rectangle(img, (150, 46), (490, 434), (16, 18, 22), -1)
+    # Bright cool-tinted backlit display interior
+    cv2.rectangle(img, (172, 70), (468, 410), (234, 220, 206), -1)
+
+    # Face drawn on display before overlaying display pixel grid & glass glare
+    cv2.ellipse(img, (320, 235), (65, 82), 0, 0, 360, (198, 178, 165), -1)
+    cv2.circle(img, (295, 215), 8, (40, 38, 35), -1)
+    cv2.circle(img, (345, 215), 8, (40, 38, 35), -1)
+    cv2.rectangle(img, (298, 272), (342, 282), (75, 58, 55), -1)
+
+    # Periodic diagonal/vertical OLED Moire pattern across the entire lit display
+    yy, xx = np.mgrid[70:410, 172:468]
+    moire = (24.0 * np.sin(xx * 0.90 + yy * 0.22)).astype(np.int16)
+    region = img[70:410, 172:468].astype(np.int16)
+    img[70:410, 172:468] = np.clip(region + moire[:, :, None], 0, 255).astype(np.uint8)
+
+    # Bright specular glare outside eye bands (forehead & right cheek of screen glass)
+    cv2.circle(img, (240, 150), 26, (254, 254, 252), -1)
+    cv2.circle(img, (380, 315), 24, (253, 253, 251), -1)
+
+    bbox = (225, 130, 415, 345)
+    return img, bbox
+
+
+def _make_natural_face_frame(width: int = 640, height: int = 480) -> tuple[np.ndarray, tuple[int, int, int, int], list]:
+    """
+    Create a natural-scene synthetic face frame without rectangular phone bezel
+    or periodic Moire spikes, with optional eyeglass highlights masked at eyes.
+    """
+    yy, xx = np.mgrid[0:height, 0:width]
+    bg_b = np.clip(88 + (yy / height) * 32, 0, 255).astype(np.uint8)
+    bg_g = np.clip(98 + (xx / width) * 24, 0, 255).astype(np.uint8)
+    bg_r = np.clip(104 + (yy / height) * 20, 0, 255).astype(np.uint8)
+    img = cv2.merge((bg_b, bg_g, bg_r))
+
+    # Warm skin oval with natural texture (non-periodic)
+    cv2.ellipse(img, (320, 240), (74, 92), 0, 0, 360, (125, 156, 198), -1)
+    rng = np.random.default_rng(7)
+    skin_tex = rng.integers(-8, 9, size=(180, 140, 3), dtype=np.int16)
+    roi = img[150:330, 250:390].astype(np.int16)
+    img[150:330, 250:390] = np.clip(roi + skin_tex, 0, 255).astype(np.uint8)
+
+    # Facial features + bright glasses reflection ONLY inside left eye region
+    cv2.circle(img, (290, 212), 8, (35, 32, 30), -1)
+    cv2.circle(img, (350, 212), 8, (35, 32, 30), -1)
+    cv2.circle(img, (292, 208), 5, (252, 252, 252), -1)
+    cv2.rectangle(img, (295, 278), (345, 286), (85, 85, 130), -1)
+
+    lms = [(x, y, 0.0) for (x, y) in _make_landmarks_478(0.40)]
+    # Position normalized eye landmarks right over (290, 212) and (350, 212)
+    lms[33] = (275 / width, 212 / height, 0.03)
+    lms[133] = (305 / width, 212 / height, 0.02)
+    lms[160] = (285 / width, 204 / height, 0.02)
+    lms[144] = (285 / width, 220 / height, 0.02)
+    lms[158] = (295 / width, 204 / height, 0.02)
+    lms[153] = (295 / width, 220 / height, 0.02)
+    lms[362] = (335 / width, 212 / height, 0.02)
+    lms[263] = (365 / width, 212 / height, 0.03)
+    lms[385] = (345 / width, 204 / height, 0.02)
+    lms[380] = (345 / width, 220 / height, 0.02)
+    lms[387] = (355 / width, 204 / height, 0.02)
+    lms[373] = (355 / width, 220 / height, 0.02)
+    # Natural 3D z-depth nose proud of outer face anchors
+    lms[1] = (320 / width, 240 / height, -0.06)
+    lms[234] = (246 / width, 240 / height, 0.05)
+    lms[454] = (394 / width, 240 / height, 0.05)
+    lms[152] = (320 / width, 330 / height, 0.04)
+
+    bbox = (210, 115, 430, 365)
+    return img, bbox, lms
+
+
+class TestMobileScreenAntiSpoofing(IsolatedVisionAttendTestCase):
+    def test_mobile_screen_spoof_detected_and_natural_face_allowed(self):
+        detector = MobileScreenSpoofDetector()
+        spoof_img, spoof_bbox = _make_mobile_screen_frame()
+        raw_spoof = (245, 150, 395, 325)
+
+        r1 = detector.evaluate(
+            spoof_img,
+            bbox=spoof_bbox,
+            raw_bbox=raw_spoof,
+            session_id="sd-1",
+            track_id=10,
+            sensitivity="balanced",
+            now=1.0,
+        )
+        # Frame 1 escalates via borderline so single-frame fast-track cannot mark attendance
+        self.assertGreater(r1["signals"]["bezel"], 0.50)
+        self.assertGreater(r1["signals"]["moire"], 0.40)
+        self.assertTrue(r1["borderline"] or r1["is_spoof"])
+
+        r2 = detector.evaluate(
+            spoof_img,
+            bbox=spoof_bbox,
+            raw_bbox=raw_spoof,
+            session_id="sd-1",
+            track_id=10,
+            sensitivity="balanced",
+            now=1.2,
+        )
+        self.assertTrue(r2["is_spoof"])
+        self.assertGreaterEqual(r2["spoof_score"], 0.56)
+        self.assertIn("screen_bezel", r2["triggers"])
+
+        # Natural live student frame (even with eyeglasses reflection over eyes) stays clean
+        nat_img, nat_bbox, nat_lms = _make_natural_face_frame()
+        raw_nat = (246, 148, 394, 332)
+        for step in range(3):
+            rn = detector.evaluate(
+                nat_img,
+                bbox=nat_bbox,
+                raw_bbox=raw_nat,
+                landmarks=nat_lms,
+                session_id="nat-1",
+                track_id=20,
+                sensitivity="balanced",
+                now=2.0 + step * 0.2,
+            )
+            self.assertFalse(rn["is_spoof"])
+            self.assertFalse(rn["borderline"])
+            self.assertLess(rn["spoof_score"], 0.40)
+
+    def test_spoof_blocks_before_attendance_and_logs_debounced_audit(self):
+        emb_victim = np.zeros(512, dtype=np.float32)
+        emb_victim[0] = 1.0
+        pid = db.add_person("Victim Student", roll_no="22CSD99", branch="CSD")
+        db.add_embedding(pid, emb_victim, "straight")
+
+        spoof_img, spoof_bbox = _make_mobile_screen_frame()
+        spoof_url = _make_jpeg_data_url(spoof_img)
+        crop = spoof_img[spoof_bbox[1] : spoof_bbox[3], spoof_bbox[0] : spoof_bbox[2]]
+
+        class SpoofFakeDetector:
+            def detect_all(self, img, margin=0.25, max_faces=5):
+                return [
+                    {
+                        "crop": crop,
+                        "bbox": spoof_bbox,
+                        "raw_bbox": (245, 150, 395, 325),
+                        "score": 0.99,
+                    }
+                ]
+
+        class SpoofFakePose:
+            def analyze_all(self, img):
+                return [
+                    {
+                        "pose": (1.0, 0.0, 0.0),
+                        "yaw": 1.0,
+                        "pitch": 0.0,
+                        "roll": 0.0,
+                        "ear": 0.30,
+                        "left_ear": 0.30,
+                        "right_ear": 0.30,
+                        "center": (320.0, 237.0),
+                        "bbox": (245, 150, 395, 325),
+                    }
+                ]
+
+        # Even in Fast Kiosk Mode (liveness_required=False), Mobile Screen Shield must block
+        self.client.put(
+            "/api/settings",
+            json={
+                "liveness_required": False,
+                "spoof_shield_enabled": True,
+                "spoof_sensitivity": "balanced",
+            },
+        )
+        web_app._clear_runtime_trackers()
+
+        with (
+            patch.object(web_app, "_get_detector", return_value=SpoofFakeDetector()),
+            patch.object(web_app, "_get_pose_estimator", return_value=SpoofFakePose()),
+            patch.object(web_app, "get_embedding", return_value=emb_victim),
+            patch.object(db, "process_attendance_scan", wraps=db.process_attendance_scan) as scan_spy,
+        ):
+            r1 = self.client.post(
+                "/api/recognize/frame",
+                json={"image": spoof_url, "session_id": "atk-1"},
+            ).get_json()
+            self.assertFalse(r1["logged"])
+            self.assertNotIn("Victim Student", json.dumps(r1))
+
+            r2 = self.client.post(
+                "/api/recognize/frame",
+                json={"image": spoof_url, "session_id": "atk-1"},
+            ).get_json()
+            raw_r2 = json.dumps(r2)
+            self.assertEqual(r2["faces"][0]["state"], "spoof_blocked")
+            self.assertTrue(r2["spoof_blocked"])
+            self.assertIn("Spoof Blocked", r2["display_label"])
+            self.assertNotIn("Victim Student", raw_r2)
+            self.assertNotIn("22CSD99", raw_r2)
+            self.assertNotIn("CSD", raw_r2)
+
+            # Rapid consecutive 3rd spoof frame must stay debounced in spoof_logs
+            r3 = self.client.post(
+                "/api/recognize/frame",
+                json={"image": spoof_url, "session_id": "atk-1"},
+            ).get_json()
+            self.assertEqual(r3["faces"][0]["state"], "spoof_blocked")
+            scan_spy.assert_not_called()
+
+        today = datetime.now().date().isoformat()
+        logs_resp = self.client.get(f"/api/spoof-logs?date={today}").get_json()
+        self.assertEqual(logs_resp["total"], 1)
+        self.assertEqual(len(logs_resp["logs"]), 1)
+        self.assertIn("screen_bezel", logs_resp["logs"][0]["triggers"])
+
+        summary = self.client.get(f"/api/summary?date={today}").get_json()
+        self.assertEqual(summary["blocked_spoofs_today"], 1)
+        self.assertEqual(summary["present_today"], 0)
+
+        # Settings validation + sensitivity update
+        bad_set = self.client.put("/api/settings", json={"spoof_sensitivity": "invalid"})
+        self.assertEqual(bad_set.status_code, 400)
+        good_set = self.client.put(
+            "/api/settings",
+            json={"spoof_sensitivity": "strict", "spoof_shield_enabled": True},
+        )
+        self.assertEqual(good_set.status_code, 200)
+        self.assertEqual(good_set.get_json()["settings"]["spoof_sensitivity"], "strict")
+
+        # Delete spoof logs endpoint clears audit records & resets summary counter
+        del_resp = self.client.delete(f"/api/spoof-logs?date={today}")
+        self.assertEqual(del_resp.status_code, 200)
+        self.assertEqual(del_resp.get_json()["deleted"], 1)
+        summary_after = self.client.get(f"/api/summary?date={today}").get_json()
+        self.assertEqual(summary_after["blocked_spoofs_today"], 0)
 
 
 if __name__ == "__main__":
