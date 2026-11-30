@@ -23,13 +23,13 @@
     --emerald: #10B981;
     --emerald-soft: rgba(16, 185, 129, 0.14);
     --amber: #F59E0B;
+    --amber-soft: rgba(245, 158, 11, 0.14);
     --danger: #EF4444;
+    --danger-soft: rgba(239, 68, 68, 0.14);
     --radius: 14px;
     --shadow: 0 18px 40px -24px rgba(0, 0, 0, 0.8);
   }
-
   * { box-sizing: border-box; }
-
   body {
     margin: 0;
     min-height: 100vh;
@@ -38,12 +38,10 @@
     color: var(--text);
     font-family: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
     -webkit-font-smoothing: antialiased;
-    padding: 28px 24px 64px;
+    padding: 24px 24px 60px;
   }
+  .wrap { max-width: 1200px; margin: 0 auto; }
 
-  .wrap { max-width: 1120px; margin: 0 auto; }
-
-  /* Navigation */
   .topbar {
     display: flex;
     align-items: center;
@@ -51,177 +49,196 @@
     gap: 16px;
     flex-wrap: wrap;
     padding: 14px 18px;
-    margin-bottom: 28px;
+    margin-bottom: 24px;
     background: rgba(17, 24, 39, 0.85);
     border: 1px solid var(--border);
     border-radius: var(--radius);
     backdrop-filter: blur(12px);
   }
-
-  .brand {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    text-decoration: none;
-    color: var(--text);
-  }
+  .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: var(--text); }
   .brand-mark {
-    width: 36px;
-    height: 36px;
-    border-radius: 10px;
+    width: 36px; height: 36px; border-radius: 10px;
     background: linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(16, 185, 129, 0.2));
     border: 1px solid rgba(56, 189, 248, 0.35);
-    display: grid;
-    place-items: center;
-    flex-shrink: 0;
+    display: grid; place-items: center; flex-shrink: 0;
   }
   .brand-title { font-weight: 700; font-size: 17px; letter-spacing: -0.02em; display: block; }
   .brand-sub { font-size: 11px; color: var(--text-muted); display: block; }
 
-  nav.topnav {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-  nav.topnav a {
-    font-size: 13px;
-    font-weight: 600;
-    text-decoration: none;
+  .top-right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .engine-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-size: 11px;
+    padding: 6px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
     color: var(--text-muted);
-    padding: 8px 15px;
-    border-radius: 9px;
-    border: 1px solid transparent;
-    transition: all 0.18s ease;
   }
-  nav.topnav a:hover:not(.active) {
-    color: var(--text);
-    background: rgba(255, 255, 255, 0.04);
-    border-color: var(--border);
+  .engine-pill .dot {
+    width: 7px; height: 7px; border-radius: 50%; background: var(--amber);
+    box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.2);
   }
-  nav.topnav a.active {
-    color: #090D16;
-    background: var(--cyan);
-    border-color: var(--cyan);
-  }
+  .engine-pill.ready { border-color: rgba(16, 185, 129, 0.35); color: var(--emerald); background: var(--emerald-soft); }
+  .engine-pill.ready .dot { background: var(--emerald); box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2); }
 
-  /* Header */
+  nav.topnav { display: flex; gap: 8px; flex-wrap: wrap; }
+  nav.topnav a {
+    font-size: 13px; font-weight: 600; text-decoration: none;
+    color: var(--text-muted); padding: 8px 15px; border-radius: 9px;
+    border: 1px solid transparent; transition: all 0.18s ease;
+  }
+  nav.topnav a:hover:not(.active) { color: var(--text); background: rgba(255, 255, 255, 0.04); border-color: var(--border); }
+  nav.topnav a.active { color: #090D16; background: var(--cyan); border-color: var(--cyan); }
+
   header.page-header {
     display: flex;
     justify-content: space-between;
     align-items: flex-end;
     gap: 16px;
     flex-wrap: wrap;
-    margin-bottom: 24px;
+    margin-bottom: 20px;
   }
   .eyebrow {
     font-family: 'JetBrains Mono', Consolas, monospace;
-    font-size: 11px;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: var(--cyan);
-    margin-bottom: 6px;
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
+    font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase;
+    color: var(--cyan); margin-bottom: 6px;
+    display: inline-flex; align-items: center; gap: 8px;
   }
   .pulse-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--emerald);
+    width: 7px; height: 7px; border-radius: 50%; background: var(--emerald);
     box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.2);
   }
-  h1 {
-    margin: 0;
-    font-size: 30px;
-    font-weight: 700;
-    letter-spacing: -0.025em;
-  }
-  .header-actions {
-    display: flex;
-    gap: 10px;
-    align-items: center;
-  }
+  h1 { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.025em; }
+
+  .header-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .btn {
-    font-family: inherit;
-    font-size: 13px;
-    font-weight: 600;
-    border-radius: 9px;
-    padding: 9px 15px;
-    cursor: pointer;
-    border: 1px solid var(--border);
-    background: var(--surface);
-    color: var(--text);
-    text-decoration: none;
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    transition: all 0.18s ease;
+    font-family: inherit; font-size: 12.5px; font-weight: 600;
+    border-radius: 9px; padding: 8px 13px; cursor: pointer;
+    border: 1px solid var(--border); background: var(--surface);
+    color: var(--text); text-decoration: none;
+    display: inline-flex; align-items: center; gap: 6px;
+    transition: all 0.15s ease;
   }
   .btn:hover { border-color: var(--border-hover); background: var(--surface-2); }
-  .btn-primary {
-    background: var(--emerald);
-    border-color: var(--emerald);
-    color: #052E16;
-  }
+  .btn-primary { background: var(--emerald); border-color: var(--emerald); color: #052E16; }
   .btn-primary:hover { filter: brightness(1.06); background: var(--emerald); border-color: var(--emerald); }
+  .btn-sm { font-size: 11.5px; padding: 5px 10px; border-radius: 7px; }
+  .btn-danger-ghost:hover { color: var(--danger); border-color: var(--danger); background: var(--danger-soft); }
 
   /* KPI cards */
   .stats {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 16px;
-    margin-bottom: 24px;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 14px;
+    margin-bottom: 20px;
   }
+  @media (max-width: 960px) { .stats { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 520px) { .stats { grid-template-columns: 1fr; } }
+
   .stat-card {
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    padding: 20px 22px;
+    padding: 16px 18px;
     box-shadow: var(--shadow);
   }
-  .stat-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 10px;
-  }
+  .stat-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
   .stat-label {
     font-family: 'JetBrains Mono', Consolas, monospace;
-    font-size: 11px;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--text-muted);
+    font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted);
   }
   .stat-badge {
     font-family: 'JetBrains Mono', Consolas, monospace;
-    font-size: 11px;
-    padding: 3px 8px;
-    border-radius: 999px;
-    background: var(--cyan-soft);
-    color: var(--cyan);
+    font-size: 10px; padding: 2px 7px; border-radius: 999px;
+    background: var(--cyan-soft); color: var(--cyan);
   }
   .stat-badge.green { background: var(--emerald-soft); color: var(--emerald); }
+  .stat-badge.amber { background: var(--amber-soft); color: var(--amber); }
+  .stat-badge.red { background: var(--danger-soft); color: var(--danger); }
   .stat-value {
     font-family: 'JetBrains Mono', Consolas, monospace;
-    font-size: 34px;
-    font-weight: 600;
-    letter-spacing: -0.02em;
-    color: var(--text);
-    font-variant-numeric: tabular-nums;
+    font-size: 30px; font-weight: 600; letter-spacing: -0.02em;
+    color: var(--text); font-variant-numeric: tabular-nums;
   }
-  .stat-value.time-val { font-size: 26px; padding-top: 6px; }
+  .stat-sub { font-size: 11px; color: var(--text-muted); margin-top: 4px; }
 
-  /* Main layout */
-  .main-grid {
-    display: grid;
-    grid-template-columns: 1.35fr 1fr;
-    gap: 18px;
-    align-items: start;
+  /* Export strip */
+  .report-strip {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 12px 16px;
+    margin-bottom: 18px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
   }
-  @media (max-width: 820px) {
-    .main-grid { grid-template-columns: 1fr; }
-    .stats { grid-template-columns: 1fr; }
+  .report-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .report-label {
+    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text-muted);
+  }
+
+  .date-input, .search-input, select.mini-select {
+    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-size: 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 10px;
+    background: var(--bg);
+    color: var(--text);
+    outline: none;
+  }
+  .search-input { font-family: inherit; width: 210px; }
+  .date-input:focus, .search-input:focus, select.mini-select:focus { border-color: var(--cyan); }
+
+  /* Tabs */
+  .tabs-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+  .tabs {
+    display: inline-flex;
+    gap: 6px;
+    padding: 4px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    flex-wrap: wrap;
+  }
+  .tab-btn {
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    padding: 8px 14px;
+    border-radius: 8px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 0.15s ease;
+  }
+  .tab-btn.active { background: var(--surface-2); color: var(--cyan); box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.35); }
+  .tab-count {
+    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-size: 10px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.16);
+    color: var(--text);
   }
 
   .panel {
@@ -239,130 +256,147 @@
     flex-wrap: wrap;
     margin-bottom: 14px;
   }
-  .panel h2 {
-    margin: 0;
-    font-size: 15px;
-    font-weight: 700;
-    letter-spacing: 0.02em;
-  }
-  .panel-controls {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-  }
-  .date-input, .search-input {
-    font-family: 'JetBrains Mono', Consolas, monospace;
-    font-size: 12px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 6px 10px;
-    background: var(--bg);
-    color: var(--text);
-    outline: none;
-  }
-  .date-input:focus, .search-input:focus { border-color: var(--cyan); }
-  .search-input {
-    font-family: inherit;
-    width: 170px;
-  }
+  .panel h2 { margin: 0; font-size: 16px; font-weight: 700; }
 
-  .list-scroll { max-height: 460px; overflow-y: auto; }
-
-  .log-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    padding: 12px 6px;
-    border-top: 1px solid var(--border);
-    animation: fadeSlide 0.25s ease-out;
-  }
-  @keyframes fadeSlide {
-    from { opacity: 0; transform: translateY(-4px); }
-    to   { opacity: 1; transform: translateY(0); }
-  }
-  .person-cell {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
-  }
-  .avatar {
-    width: 32px;
-    height: 32px;
-    border-radius: 9px;
-    background: var(--surface-2);
-    border: 1px solid var(--border);
-    color: var(--cyan);
+  .table-wrap { overflow-x: auto; }
+  table.data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.data-table th {
+    text-align: left;
     font-family: 'JetBrains Mono', Consolas, monospace;
-    font-size: 12px;
-    font-weight: 600;
-    display: grid;
-    place-items: center;
-    flex-shrink: 0;
-  }
-  .log-row .name {
-    font-size: 14px;
-    font-weight: 600;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .log-row .time {
-    font-family: 'JetBrains Mono', Consolas, monospace;
-    font-size: 12px;
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
     color: var(--text-muted);
+    padding: 10px 8px;
+    border-bottom: 1px solid var(--border);
     white-space: nowrap;
   }
-
-  .roster-row {
-    display: grid;
-    grid-template-columns: auto 1fr auto;
-    align-items: center;
-    gap: 10px;
-    padding: 11px 6px;
-    border-top: 1px solid var(--border);
+  table.data-table td {
+    padding: 11px 8px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.09);
+    vertical-align: middle;
   }
-  .status-pill {
+  table.data-table tr:hover td { background: rgba(255, 255, 255, 0.015); }
+
+  .person-cell { display: flex; align-items: center; gap: 10px; }
+  .avatar {
+    width: 32px; height: 32px; border-radius: 9px;
+    background: var(--surface-2); border: 1px solid var(--border); color: var(--cyan);
+    font-family: 'JetBrains Mono', Consolas, monospace; font-size: 11px; font-weight: 600;
+    display: grid; place-items: center; flex-shrink: 0;
+  }
+  .person-name { font-weight: 600; display: block; }
+  .person-meta { font-size: 11px; color: var(--text-muted); }
+
+  .pill {
     font-family: 'JetBrains Mono', Consolas, monospace;
     font-size: 10px;
     text-transform: uppercase;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.05em;
     padding: 3px 8px;
     border-radius: 999px;
-    background: rgba(148, 163, 184, 0.12);
+    background: rgba(148, 163, 184, 0.14);
     color: var(--text-muted);
+    display: inline-block;
+    white-space: nowrap;
   }
-  .status-pill.present {
-    background: var(--emerald-soft);
-    color: var(--emerald);
-  }
-  .roster-row .name { font-size: 14px; font-weight: 600; }
-  .roster-row .meta {
-    font-family: 'JetBrains Mono', Consolas, monospace;
-    font-size: 11px;
-    color: var(--text-muted);
-    text-align: right;
-  }
+  .pill.present { background: var(--emerald-soft); color: var(--emerald); }
+  .pill.late { background: var(--amber-soft); color: var(--amber); }
+  .pill.excused { background: rgba(139, 92, 246, 0.16); color: #C4B5FD; }
+  .pill.checkout { background: var(--cyan-soft); color: var(--cyan); }
+  .pill.face { background: rgba(16, 185, 129, 0.1); color: #34D399; border: 1px solid rgba(16, 185, 129, 0.25); }
+  .pill.manual { background: rgba(245, 158, 11, 0.1); color: var(--amber); border: 1px solid rgba(245, 158, 11, 0.25); }
+
+  .mono { font-family: 'JetBrains Mono', Consolas, monospace; font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+  .actions-cell { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 
   .empty-state {
-    padding: 28px 8px;
+    padding: 32px 12px;
     text-align: center;
     color: var(--text-muted);
     font-size: 13px;
-    border-top: 1px solid var(--border);
   }
 
-  footer.footer {
-    margin-top: 32px;
-    text-align: center;
+  /* SVG Chart */
+  .chart-wrap {
+    width: 100%;
+    overflow-x: auto;
+    padding: 8px 0;
+  }
+  .chart-legend {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
     font-size: 12px;
     color: var(--text-muted);
+  }
+  .legend-item { display: inline-flex; align-items: center; gap: 6px; }
+  .legend-swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+
+  /* Modals / Drawer */
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(5, 8, 15, 0.78); backdrop-filter: blur(5px);
+    display: none; align-items: center; justify-content: center; padding: 20px; z-index: 60;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 22px; max-width: 480px; width: 100%; box-shadow: var(--shadow);
+  }
+  .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+  .modal-head h3 { margin: 0; font-size: 18px; }
+  .form-group { margin-bottom: 14px; }
+  .form-group label {
+    display: flex; justify-content: space-between; align-items: center;
+    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em;
+    color: var(--text-muted); margin-bottom: 6px;
+  }
+  .form-group input[type="time"],
+  .form-group input[type="number"] {
+    width: 100%; padding: 9px 11px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--bg); color: var(--text);
+    font-family: 'JetBrains Mono', Consolas, monospace; font-size: 13px;
+  }
+  .form-group input[type="range"] { width: 100%; accent-color: var(--cyan); }
+  .switch-row {
+    display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg);
+    margin-bottom: 16px;
+  }
+  .switch-title { font-size: 13px; font-weight: 600; display: block; }
+  .switch-sub { font-size: 11.5px; color: var(--text-muted); display: block; }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+  .btn-danger { background: var(--danger); border-color: var(--danger); color: #fff; font-weight: 600; padding: 8px 14px; border-radius: 8px; border: none; cursor: pointer; }
+  .settings-msg { font-family: 'JetBrains Mono', Consolas, monospace; font-size: 12px; min-height: 18px; color: var(--emerald); }
+  .settings-msg.error { color: var(--danger); }
+
+  footer.footer { margin-top: 30px; text-align: center; font-size: 12px; color: var(--text-muted); }
+
+  /* Print / PDF Report sheet */
+  #print-report { display: none; }
+  @media print {
+    body { background: #fff !important; color: #0F172A !important; padding: 12px !important; }
+    .no-print { display: none !important; }
+    #print-report { display: block !important; font-family: 'Segoe UI', system-ui, sans-serif; }
+    #print-report h1 { font-size: 22px; margin: 0 0 4px; color: #0F172A; }
+    #print-report .pr-meta { font-size: 12px; color: #475569; margin-bottom: 16px; }
+    #print-report .pr-kpis {
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 18px;
+    }
+    #print-report .pr-kpi { border: 1px solid #CBD5E1; border-radius: 6px; padding: 8px 10px; }
+    #print-report .pr-kpi span { display: block; font-size: 10px; text-transform: uppercase; color: #475569; }
+    #print-report .pr-kpi strong { font-size: 18px; color: #0F172A; }
+    #print-report h2 { font-size: 14px; margin: 16px 0 8px; color: #0F172A; }
+    #print-report table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+    #print-report th, #print-report td { border: 1px solid #CBD5E1; padding: 6px 8px; text-align: left; }
+    #print-report th { background: #F1F5F9; font-weight: 600; }
   }
 </style>
 </head>
 <body>
-<div class="wrap">
+<div class="wrap no-print">
   <div class="topbar">
     <a href="/" class="brand">
       <span class="brand-mark" aria-hidden="true">
@@ -376,20 +410,25 @@
         <span class="brand-sub">{{ app_tagline }}</span>
       </span>
     </a>
-    <nav class="topnav">
-      <a href="/" class="active">Dashboard</a>
-      <a href="/recognize">Live Recognition</a>
-      <a href="/enroll">Enroll &amp; Manage</a>
-    </nav>
+    <div class="top-right">
+      <span class="engine-pill" id="ai-engine-pill"><span class="dot"></span><span id="ai-engine-text">Warming AI…</span></span>
+      <nav class="topnav">
+        <a href="/" class="active">Dashboard</a>
+        <a href="/recognize">Live Recognition</a>
+        <a href="/enroll">Enroll &amp; Manage</a>
+      </nav>
+    </div>
   </div>
 
   <header class="page-header">
     <div>
-      <span class="eyebrow"><span class="pulse-dot"></span> Real-time biometric telemetry</span>
+      <span class="eyebrow"><span class="pulse-dot"></span> Real-time biometric analytics</span>
       <h1>Attendance Dashboard</h1>
     </div>
     <div class="header-actions">
-      <button type="button" class="btn" id="export-csv-btn">Export CSV</button>
+      <button type="button" class="btn" id="open-settings-btn">Settings</button>
+      <button type="button" class="btn" id="print-report-btn">Print / Save PDF</button>
+      <button type="button" class="btn" id="export-csv-btn">Export Day CSV</button>
       <a href="/recognize" class="btn btn-primary">Start Recognition</a>
     </div>
   </header>
@@ -397,57 +436,203 @@
   <section class="stats">
     <div class="stat-card">
       <div class="stat-top">
+        <span class="stat-label">Total Enrolled</span>
+        <span class="stat-badge">ROSTER</span>
+      </div>
+      <div class="stat-value" id="stat-enrolled">0</div>
+      <div class="stat-sub">Registered faces</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-top">
         <span class="stat-label">Present Today</span>
         <span class="stat-badge green">LIVE</span>
       </div>
       <div class="stat-value" id="stat-present">0</div>
+      <div class="stat-sub" id="stat-ontime-sub">0 on time</div>
     </div>
     <div class="stat-card">
       <div class="stat-top">
-        <span class="stat-label">Enrolled Members</span>
-        <span class="stat-badge">ROSTER</span>
+        <span class="stat-label">Late Today</span>
+        <span class="stat-badge amber">CUTOFF</span>
       </div>
-      <div class="stat-value" id="stat-enrolled">0</div>
+      <div class="stat-value" id="stat-late">0</div>
+      <div class="stat-sub" id="stat-cutoff-sub">After cutoff</div>
     </div>
     <div class="stat-card">
       <div class="stat-top">
-        <span class="stat-label">Last Scan</span>
-        <span class="stat-badge">LOCAL</span>
+        <span class="stat-label">Absent Today</span>
+        <span class="stat-badge red">MISSING</span>
       </div>
-      <div class="stat-value time-val" id="last-scan">&mdash;</div>
+      <div class="stat-value" id="stat-absent">0</div>
+      <div class="stat-sub" id="stat-excused-sub">0 excused</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-top">
+        <span class="stat-label">Attendance Rate</span>
+        <span class="stat-badge green">RATE</span>
+      </div>
+      <div class="stat-value" id="stat-rate">0%</div>
+      <div class="stat-sub">Last scan: <span id="last-scan">&mdash;</span></div>
     </div>
   </section>
 
-  <div class="main-grid">
-    <div class="panel">
-      <div class="panel-head">
-        <h2>Arrivals Log</h2>
-        <div class="panel-controls">
-          <input type="date" class="date-input" id="date-picker" aria-label="Filter attendance by date">
-        </div>
-      </div>
-      <div class="list-scroll" id="log-rows"></div>
+  <div class="report-strip">
+    <div class="report-group">
+      <span class="report-label">Active Date</span>
+      <input type="date" class="date-input" id="date-picker" aria-label="Filter attendance by date">
     </div>
-
-    <div class="panel">
-      <div class="panel-head">
-        <h2>Enrolled Roster</h2>
-        <input type="search" class="search-input" id="roster-filter" placeholder="Filter members..." aria-label="Filter roster">
-      </div>
-      <div class="list-scroll" id="roster-rows"></div>
+    <div class="report-group">
+      <span class="report-label">Range CSV</span>
+      <input type="date" class="date-input" id="range-start" aria-label="Export start date">
+      <span class="mono">to</span>
+      <input type="date" class="date-input" id="range-end" aria-label="Export end date">
+      <button type="button" class="btn btn-sm" id="export-range-btn">Export Range CSV</button>
     </div>
   </div>
+
+  <div class="tabs-bar">
+    <div class="tabs" role="tablist">
+      <button type="button" class="tab-btn active" data-tab="arrivals">
+        Arrivals Log <span class="tab-count" id="count-arrivals">0</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="absent">
+        Absent Today <span class="tab-count" id="count-absent">0</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="roster">
+        Enrolled Roster <span class="tab-count" id="count-roster">0</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="trends">
+        Trends (Last 7 Days)
+      </button>
+    </div>
+    <input type="search" class="search-input" id="table-search" placeholder="Search name, code, dept…" aria-label="Search table">
+  </div>
+
+  <!-- Tab 1: Arrivals Log -->
+  <section class="panel tab-panel" id="tab-arrivals">
+    <div class="panel-head">
+      <h2>Arrivals &amp; Check-Out Log</h2>
+      <span class="mono" id="arrivals-date-label"></span>
+    </div>
+    <div class="table-wrap" id="arrivals-table-wrap"></div>
+  </section>
+
+  <!-- Tab 2: Absent Today -->
+  <section class="panel tab-panel" id="tab-absent" style="display:none;">
+    <div class="panel-head">
+      <h2>Absent Members (No Scan Recorded)</h2>
+      <span class="mono">Quick manual override logged with audit method = manual</span>
+    </div>
+    <div class="table-wrap" id="absent-table-wrap"></div>
+  </section>
+
+  <!-- Tab 3: Enrolled Roster -->
+  <section class="panel tab-panel" id="tab-roster" style="display:none;">
+    <div class="panel-head">
+      <h2>Enrolled Roster &amp; 30-Day Consistency</h2>
+      <a href="/enroll" class="btn btn-sm">+ Enroll Member</a>
+    </div>
+    <div class="table-wrap" id="roster-table-wrap"></div>
+  </section>
+
+  <!-- Tab 4: 7-Day Trends -->
+  <section class="panel tab-panel" id="tab-trends" style="display:none;">
+    <div class="panel-head">
+      <h2>7-Day Attendance Trends (SQLite Telemetry)</h2>
+      <div class="chart-legend">
+        <span class="legend-item"><span class="legend-swatch" style="background:#10B981;"></span> Present</span>
+        <span class="legend-item"><span class="legend-swatch" style="background:#F59E0B;"></span> Late</span>
+        <span class="legend-item"><span class="legend-swatch" style="background:#EF4444;"></span> Absent</span>
+      </div>
+    </div>
+    <div class="chart-wrap" id="trends-svg-wrap"></div>
+    <div class="table-wrap" id="trends-table-wrap" style="margin-top:14px;"></div>
+  </section>
 
   <footer class="footer">
     {{ app_name }} &middot; {{ app_tagline }} &middot; Built by {{ app_author }}
   </footer>
 </div>
 
-<script>
-let cachedRoster = [];
+<!-- Print / Save PDF Sheet -->
+<section id="print-report">
+  <h1>{{ app_name }} — Attendance Summary Report</h1>
+  <div class="pr-meta" id="pr-meta"></div>
+  <div class="pr-kpis" id="pr-kpis"></div>
+  <h2>Attendance Records</h2>
+  <table id="pr-att-table"></table>
+  <h2>Absent Members</h2>
+  <table id="pr-abs-table"></table>
+</section>
 
-function localDateIso() {
+<!-- Settings Modal -->
+<div class="modal-backdrop no-print" id="settings-modal">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3>System &amp; Recognition Settings</h3>
+      <button type="button" class="btn btn-sm" id="close-settings-btn">Close</button>
+    </div>
+    <form id="settings-form">
+      <div class="form-group">
+        <label for="set-start-time">Work Start Time (24h)</label>
+        <input type="time" id="set-start-time" required>
+      </div>
+      <div class="form-group">
+        <label for="set-grace">Late Grace Period (Minutes)</label>
+        <input type="number" id="set-grace" min="0" max="360" required>
+      </div>
+      <div class="form-group">
+        <label for="set-cooldown">Check-Out Cooldown (Seconds)</label>
+        <input type="number" id="set-cooldown" min="5" max="86400" required>
+      </div>
+      <div class="form-group">
+        <label for="set-threshold">
+          <span>Match Sensitivity (ArcFace Threshold)</span>
+          <span id="set-threshold-val">0.68</span>
+        </label>
+        <input type="range" id="set-threshold" min="0.40" max="0.85" step="0.01">
+      </div>
+      <div class="switch-row">
+        <div>
+          <span class="switch-title">Strict Anti-Spoof Mode (Liveness)</span>
+          <span class="switch-sub">Require EAR blink verification before check-in/out</span>
+        </div>
+        <input type="checkbox" id="set-liveness" style="width:20px;height:20px;accent-color:#10B981;">
+      </div>
+      <div class="settings-msg" id="settings-msg"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn" id="cancel-settings-btn">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Settings</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Confirm Delete Modal -->
+<div class="modal-backdrop no-print" id="confirm-modal">
+  <div class="modal-card">
+    <h3 id="confirm-title">Confirm Action</h3>
+    <p id="confirm-body" style="color:var(--text-muted);font-size:13px;line-height:1.5;margin:8px 0 18px;"></p>
+    <div class="modal-actions">
+      <button type="button" class="btn" id="confirm-cancel-btn">Cancel</button>
+      <button type="button" class="btn-danger" id="confirm-ok-btn">Delete</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let activeTab = 'arrivals';
+let cachedArrivals = [];
+let cachedAbsent = [];
+let cachedRoster = [];
+let cachedSummary = null;
+let cachedSettings = null;
+let cachedTrends = [];
+let confirmCallback = null;
+
+function localDateIso(offsetDays = 0) {
   const now = new Date();
+  now.setDate(now.getDate() + offsetDays);
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
@@ -480,87 +665,619 @@ function timeAgo(iso) {
 
 function escapeHtml(str) {
   const div = document.createElement('div');
-  div.textContent = str;
+  div.textContent = str == null ? '' : String(str);
   return div.innerHTML;
 }
 
+async function pollHealth() {
+  try {
+    const res = await fetch('/api/health');
+    const data = await res.json();
+    const pill = document.getElementById('ai-engine-pill');
+    const txt = document.getElementById('ai-engine-text');
+    if (data.ready) {
+      pill.classList.add('ready');
+      txt.textContent = 'AI Engine Ready';
+    } else {
+      pill.classList.remove('ready');
+      txt.textContent = data.warming_up ? 'Warming AI…' : 'AI Standby';
+      setTimeout(pollHealth, 1200);
+    }
+  } catch {
+    setTimeout(pollHealth, 2500);
+  }
+}
+
+function openConfirmModal(title, body, onConfirm) {
+  document.getElementById('confirm-title').textContent = title;
+  document.getElementById('confirm-body').textContent = body;
+  confirmCallback = onConfirm;
+  document.getElementById('confirm-modal').classList.add('open');
+}
+
+document.getElementById('confirm-cancel-btn').addEventListener('click', () => {
+  confirmCallback = null;
+  document.getElementById('confirm-modal').classList.remove('open');
+});
+document.getElementById('confirm-ok-btn').addEventListener('click', async () => {
+  const cb = confirmCallback;
+  confirmCallback = null;
+  document.getElementById('confirm-modal').classList.remove('open');
+  if (cb) await cb();
+});
+
+// ---- Data Loaders ----
 async function refreshSummary() {
-  const res = await fetch('/api/summary');
+  const date = document.getElementById('date-picker').value || localDateIso();
+  const res = await fetch(`/api/summary?date=${encodeURIComponent(date)}`);
   const data = await res.json();
-  document.getElementById('stat-present').textContent = data.present_today;
+  cachedSummary = data;
+
   document.getElementById('stat-enrolled').textContent = data.enrolled;
+  document.getElementById('stat-present').textContent = data.present_today;
+  document.getElementById('stat-ontime-sub').textContent = `${data.on_time_today} on time`;
+  document.getElementById('stat-late').textContent = data.late_today;
+  document.getElementById('stat-absent').textContent = data.absent_today;
+  document.getElementById('stat-excused-sub').textContent = `${data.excused_today} excused`;
+  document.getElementById('stat-rate').textContent = `${data.attendance_rate_pct}%`;
   document.getElementById('last-scan').textContent = data.last_scan ? formatTime(data.last_scan) : '—';
 }
 
-async function refreshLog() {
-  const date = document.getElementById('date-picker').value;
+async function refreshArrivals() {
+  const date = document.getElementById('date-picker').value || localDateIso();
+  document.getElementById('arrivals-date-label').textContent = date;
   const res = await fetch(`/api/attendance?date=${encodeURIComponent(date)}`);
-  const rows = await res.json();
-  const container = document.getElementById('log-rows');
-
-  if (rows.length === 0) {
-    container.innerHTML = '<div class="empty-state">No arrivals logged for this date yet.</div>';
-    return;
-  }
-
-  container.innerHTML = rows.map(r => `
-    <div class="log-row">
-      <div class="person-cell">
-        <span class="avatar">${escapeHtml(initials(r.name))}</span>
-        <span class="name">${escapeHtml(r.name)}</span>
-      </div>
-      <span class="time">${formatTime(r.timestamp)}</span>
-    </div>
-  `).join('');
+  cachedArrivals = await res.json();
+  document.getElementById('count-arrivals').textContent = String(cachedArrivals.length);
+  renderArrivals();
 }
 
-function renderRoster() {
-  const container = document.getElementById('roster-rows');
-  const query = document.getElementById('roster-filter').value.trim().toLowerCase();
-  const filtered = query
-    ? cachedRoster.filter(r => r.name.toLowerCase().includes(query))
-    : cachedRoster;
-
-  if (cachedRoster.length === 0) {
-    container.innerHTML = '<div class="empty-state">No members enrolled yet. Visit Enroll &amp; Manage to register faces.</div>';
-    return;
-  }
-  if (filtered.length === 0) {
-    container.innerHTML = '<div class="empty-state">No matching members found.</div>';
-    return;
-  }
-
-  container.innerHTML = filtered.map(r => `
-    <div class="roster-row">
-      <span class="status-pill ${r.seen_today ? 'present' : ''}">${r.seen_today ? 'Present' : 'Idle'}</span>
-      <span class="name">${escapeHtml(r.name)}</span>
-      <span class="meta">${r.embedding_count} pose${r.embedding_count === 1 ? '' : 's'} &middot; ${timeAgo(r.last_seen)}</span>
-    </div>
-  `).join('');
+async function refreshAbsent() {
+  const date = document.getElementById('date-picker').value || localDateIso();
+  const res = await fetch(`/api/attendance/absent?date=${encodeURIComponent(date)}`);
+  cachedAbsent = await res.json();
+  document.getElementById('count-absent').textContent = String(cachedAbsent.length);
+  renderAbsent();
 }
 
 async function refreshRoster() {
   const res = await fetch('/api/roster');
   cachedRoster = await res.json();
+  document.getElementById('count-roster').textContent = String(cachedRoster.length);
   renderRoster();
 }
 
-function refreshAll() {
-  refreshSummary();
-  refreshLog();
-  refreshRoster();
+async function refreshTrends() {
+  const date = document.getElementById('date-picker').value || localDateIso();
+  const res = await fetch(`/api/attendance/trends?days=7&end=${encodeURIComponent(date)}`);
+  cachedTrends = await res.json();
+  renderTrends();
 }
 
-document.getElementById('date-picker').value = localDateIso();
-document.getElementById('date-picker').addEventListener('change', refreshLog);
-document.getElementById('roster-filter').addEventListener('input', renderRoster);
+async function loadSettings() {
+  const res = await fetch('/api/settings');
+  cachedSettings = await res.json();
+  document.getElementById('stat-cutoff-sub').textContent =
+    `Start ${cachedSettings.work_start_time} (+${cachedSettings.late_grace_minutes}m)`;
+}
+
+// ---- Renderers ----
+function searchQuery() {
+  return document.getElementById('table-search').value.trim().toLowerCase();
+}
+
+function statusPillClass(status) {
+  if (status === 'Late') return 'late';
+  if (status === 'Excused') return 'excused';
+  return 'present';
+}
+
+function renderArrivals() {
+  const wrap = document.getElementById('arrivals-table-wrap');
+  const q = searchQuery();
+  const rows = q
+    ? cachedArrivals.filter(r =>
+        r.name.toLowerCase().includes(q) ||
+        (r.member_code || '').toLowerCase().includes(q) ||
+        (r.department || '').toLowerCase().includes(q) ||
+        (r.status || '').toLowerCase().includes(q) ||
+        (r.method || '').toLowerCase().includes(q)
+      )
+    : cachedArrivals;
+
+  if (cachedArrivals.length === 0) {
+    wrap.innerHTML = '<div class="empty-state">No arrivals logged for this date yet.</div>';
+    return;
+  }
+  if (rows.length === 0) {
+    wrap.innerHTML = '<div class="empty-state">No arrival records match your filter.</div>';
+    return;
+  }
+
+  wrap.innerHTML = `
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Member</th>
+          <th>Status</th>
+          <th>Check-In</th>
+          <th>Check-Out</th>
+          <th>Duration</th>
+          <th>Confidence</th>
+          <th>Audit Method</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rows.map(r => `
+          <tr data-id="${r.id}">
+            <td>
+              <div class="person-cell">
+                <span class="avatar">${escapeHtml(initials(r.name))}</span>
+                <div>
+                  <span class="person-name">${escapeHtml(r.name)}</span>
+                  <span class="person-meta">${escapeHtml([r.member_code, r.department].filter(Boolean).join(' · ') || 'Member')}</span>
+                </div>
+              </div>
+            </td>
+            <td>
+              <span class="pill ${statusPillClass(r.status)}">${escapeHtml(r.status)}</span>
+              ${r.check_out_time ? '<span class="pill checkout" style="margin-left:4px;">Checked Out</span>' : ''}
+            </td>
+            <td class="mono">${formatTime(r.check_in_time)}</td>
+            <td class="mono">${r.check_out_time ? formatTime(r.check_out_time) : '—'}</td>
+            <td class="mono">${r.duration_minutes != null ? r.duration_minutes + 'm' : '—'}</td>
+            <td class="mono">${r.confidence != null ? r.confidence + '%' : '—'}</td>
+            <td>
+              <span class="pill ${r.method === 'manual' ? 'manual' : 'face'}">
+                ${r.method === 'manual' ? 'Manual' : (r.liveness_verified ? 'Face · Liveness' : 'Face')}
+              </span>
+            </td>
+            <td>
+              <div class="actions-cell">
+                <select class="mini-select status-edit" aria-label="Change status for ${escapeHtml(r.name)}">
+                  <option value="Present" ${r.status === 'Present' ? 'selected' : ''}>Present</option>
+                  <option value="Late" ${r.status === 'Late' ? 'selected' : ''}>Late</option>
+                  <option value="Excused" ${r.status === 'Excused' ? 'selected' : ''}>Excused</option>
+                </select>
+                <button type="button" class="btn btn-sm btn-danger-ghost del-att-btn">Delete</button>
+              </div>
+            </td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+  `;
+
+  wrap.querySelectorAll('tr[data-id]').forEach(tr => {
+    const id = tr.dataset.id;
+    tr.querySelector('.status-edit').addEventListener('change', async (e) => {
+      await fetch(`/api/attendance/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: e.target.value })
+      });
+      refreshAll();
+    });
+    tr.querySelector('.del-att-btn').addEventListener('click', () => {
+      openConfirmModal(
+        'Delete Attendance Record',
+        'Remove this attendance log entry? The member will appear in Absent Today until checked in again.',
+        async () => {
+          await fetch(`/api/attendance/${id}`, { method: 'DELETE' });
+          refreshAll();
+        }
+      );
+    });
+  });
+}
+
+function renderAbsent() {
+  const wrap = document.getElementById('absent-table-wrap');
+  const q = searchQuery();
+  const rows = q
+    ? cachedAbsent.filter(r =>
+        r.name.toLowerCase().includes(q) ||
+        (r.member_code || '').toLowerCase().includes(q) ||
+        (r.department || '').toLowerCase().includes(q)
+      )
+    : cachedAbsent;
+
+  if (cachedAbsent.length === 0) {
+    wrap.innerHTML = '<div class="empty-state">All enrolled members have a recorded entry for this date.</div>';
+    return;
+  }
+  if (rows.length === 0) {
+    wrap.innerHTML = '<div class="empty-state">No absent members match your filter.</div>';
+    return;
+  }
+
+  wrap.innerHTML = `
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Member</th>
+          <th>Code</th>
+          <th>Department</th>
+          <th>Poses</th>
+          <th>Quick Manual Override</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rows.map(r => `
+          <tr>
+            <td>
+              <div class="person-cell">
+                <span class="avatar">${escapeHtml(initials(r.name))}</span>
+                <span class="person-name">${escapeHtml(r.name)}</span>
+              </div>
+            </td>
+            <td class="mono">${escapeHtml(r.member_code || '—')}</td>
+            <td class="mono">${escapeHtml(r.department || '—')}</td>
+            <td class="mono">${r.embedding_count} pose${r.embedding_count === 1 ? '' : 's'}</td>
+            <td>
+              <div class="actions-cell">
+                <button type="button" class="btn btn-sm btn-primary manual-mark-btn" data-pid="${r.id}" data-status="Present">Mark Present</button>
+                <button type="button" class="btn btn-sm manual-mark-btn" data-pid="${r.id}" data-status="Excused">Mark Excused</button>
+              </div>
+            </td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+  `;
+
+  wrap.querySelectorAll('.manual-mark-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const date = document.getElementById('date-picker').value || localDateIso();
+      await fetch('/api/attendance/manual', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          person_id: Number(btn.dataset.pid),
+          date,
+          status: btn.dataset.status
+        })
+      });
+      refreshAll();
+    });
+  });
+}
+
+function renderRoster() {
+  const wrap = document.getElementById('roster-table-wrap');
+  const q = searchQuery();
+  const rows = q
+    ? cachedRoster.filter(r =>
+        r.name.toLowerCase().includes(q) ||
+        (r.member_code || '').toLowerCase().includes(q) ||
+        (r.department || '').toLowerCase().includes(q)
+      )
+    : cachedRoster;
+
+  if (cachedRoster.length === 0) {
+    wrap.innerHTML = '<div class="empty-state">No members enrolled yet. Visit Enroll &amp; Manage to register faces.</div>';
+    return;
+  }
+  if (rows.length === 0) {
+    wrap.innerHTML = '<div class="empty-state">No matching members found.</div>';
+    return;
+  }
+
+  wrap.innerHTML = `
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Member</th>
+          <th>Today</th>
+          <th>Poses</th>
+          <th>30d Attendance</th>
+          <th>Last Seen</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rows.map(r => `
+          <tr>
+            <td>
+              <div class="person-cell">
+                <span class="avatar">${escapeHtml(initials(r.name))}</span>
+                <div>
+                  <span class="person-name">${escapeHtml(r.name)}</span>
+                  <span class="person-meta">${escapeHtml([r.member_code, r.department].filter(Boolean).join(' · ') || 'Enrolled')}</span>
+                </div>
+              </div>
+            </td>
+            <td>
+              <span class="pill ${r.status_today === 'Present' ? 'present' : (r.status_today === 'Late' ? 'late' : (r.status_today === 'Excused' ? 'excused' : ''))}">
+                ${escapeHtml(r.checked_out_today ? 'Checked Out' : r.status_today)}
+              </span>
+            </td>
+            <td><span class="pill">${r.embedding_count} pose${r.embedding_count === 1 ? '' : 's'}</span></td>
+            <td class="mono">${r.attendance_pct_30d}% (${r.attended_days_30d}/${r.tracked_days_30d}d)</td>
+            <td class="mono">${timeAgo(r.last_seen)}</td>
+            <td>
+              <button type="button" class="btn btn-sm btn-danger-ghost del-member-btn" data-name="${escapeHtml(r.name)}">Delete</button>
+            </td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+  `;
+
+  wrap.querySelectorAll('.del-member-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const targetName = btn.dataset.name;
+      openConfirmModal(
+        'Delete Enrolled Member',
+        `Delete "${targetName}"? This permanently deletes their face embeddings and attendance history.`,
+        async () => {
+          await fetch(`/api/people/${encodeURIComponent(targetName)}`, { method: 'DELETE' });
+          refreshAll();
+        }
+      );
+    });
+  });
+}
+
+function renderTrends() {
+  const svgWrap = document.getElementById('trends-svg-wrap');
+  const tblWrap = document.getElementById('trends-table-wrap');
+  if (!cachedTrends || cachedTrends.length === 0) {
+    svgWrap.innerHTML = '<div class="empty-state">No trend data available.</div>';
+    tblWrap.innerHTML = '';
+    return;
+  }
+
+  const maxVal = Math.max(
+    1,
+    ...cachedTrends.map(d => Math.max(d.total_enrolled, d.present + d.late + d.absent))
+  );
+  const svgW = 760;
+  const svgH = 240;
+  const padL = 42, padR = 20, padT = 20, padB = 40;
+  const plotW = svgW - padL - padR;
+  const plotH = svgH - padT - padB;
+  const groupW = plotW / cachedTrends.length;
+  const barW = Math.min(22, groupW * 0.22);
+
+  let gridLines = '';
+  const ticks = 4;
+  for (let i = 0; i <= ticks; i++) {
+    const val = Math.round((maxVal * i) / ticks);
+    const y = padT + plotH - (plotH * i) / ticks;
+    gridLines += `
+      <line x1="${padL}" y1="${y}" x2="${svgW - padR}" y2="${y}" stroke="rgba(148,163,184,0.14)" stroke-dasharray="3 3" />
+      <text x="${padL - 8}" y="${y + 4}" text-anchor="end" fill="#94A3B8" font-size="10" font-family="JetBrains Mono, monospace">${val}</text>
+    `;
+  }
+
+  let bars = '';
+  cachedTrends.forEach((d, idx) => {
+    const cx = padL + groupW * idx + groupW / 2;
+    const hPresent = (d.present / maxVal) * plotH;
+    const hLate = (d.late / maxVal) * plotH;
+    const hAbsent = (d.absent / maxVal) * plotH;
+    const baseY = padT + plotH;
+
+    bars += `
+      <g>
+        <rect x="${cx - barW * 1.6}" y="${baseY - hPresent}" width="${barW}" height="${Math.max(0, hPresent)}" rx="3" fill="#10B981">
+          <title>${d.date}: ${d.present} Present</title>
+        </rect>
+        <rect x="${cx - barW * 0.5}" y="${baseY - hLate}" width="${barW}" height="${Math.max(0, hLate)}" rx="3" fill="#F59E0B">
+          <title>${d.date}: ${d.late} Late</title>
+        </rect>
+        <rect x="${cx + barW * 0.6}" y="${baseY - hAbsent}" width="${barW}" height="${Math.max(0, hAbsent)}" rx="3" fill="#EF4444" opacity="0.85">
+          <title>${d.date}: ${d.absent} Absent</title>
+        </rect>
+        <text x="${cx}" y="${baseY + 18}" text-anchor="middle" fill="#94A3B8" font-size="10.5" font-family="JetBrains Mono, monospace">${escapeHtml(d.label)}</text>
+      </g>
+    `;
+  });
+
+  svgWrap.innerHTML = `
+    <svg viewBox="0 0 ${svgW} ${svgH}" width="100%" height="240" role="img" aria-label="7-day attendance trends bar chart">
+      ${gridLines}
+      <line x1="${padL}" y1="${padT + plotH}" x2="${svgW - padR}" y2="${padT + plotH}" stroke="rgba(148,163,184,0.3)" />
+      ${bars}
+    </svg>
+  `;
+
+  tblWrap.innerHTML = `
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Enrolled</th>
+          <th>Present</th>
+          <th>Late</th>
+          <th>Excused</th>
+          <th>Absent</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${cachedTrends.map(d => `
+          <tr>
+            <td class="mono">${escapeHtml(d.date)} (${escapeHtml(d.short_day)})</td>
+            <td class="mono">${d.total_enrolled}</td>
+            <td class="mono" style="color:var(--emerald);">${d.present}</td>
+            <td class="mono" style="color:var(--amber);">${d.late}</td>
+            <td class="mono">${d.excused}</td>
+            <td class="mono" style="color:var(--danger);">${d.absent}</td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+  `;
+}
+
+// ---- Tabs ----
+function setActiveTab(tabName) {
+  activeTab = tabName;
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.tab === tabName);
+  });
+  document.querySelectorAll('.tab-panel').forEach(p => {
+    p.style.display = p.id === `tab-${tabName}` ? 'block' : 'none';
+  });
+  if (tabName === 'trends') refreshTrends();
+}
+
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => setActiveTab(btn.dataset.tab));
+});
+
+// ---- Settings Modal ----
+const settingsModal = document.getElementById('settings-modal');
+const threshRange = document.getElementById('set-threshold');
+const threshVal = document.getElementById('set-threshold-val');
+const settingsMsg = document.getElementById('settings-msg');
+
+threshRange.addEventListener('input', () => {
+  threshVal.textContent = Number(threshRange.value).toFixed(2);
+});
+
+async function openSettingsModal() {
+  await loadSettings();
+  document.getElementById('set-start-time').value = cachedSettings.work_start_time;
+  document.getElementById('set-grace').value = cachedSettings.late_grace_minutes;
+  document.getElementById('set-cooldown').value = cachedSettings.checkout_cooldown_seconds;
+  threshRange.value = cachedSettings.recognition_threshold;
+  threshVal.textContent = Number(cachedSettings.recognition_threshold).toFixed(2);
+  document.getElementById('set-liveness').checked = Boolean(cachedSettings.liveness_required);
+  settingsMsg.textContent = '';
+  settingsMsg.className = 'settings-msg';
+  settingsModal.classList.add('open');
+}
+
+function closeSettingsModal() { settingsModal.classList.remove('open'); }
+document.getElementById('open-settings-btn').addEventListener('click', openSettingsModal);
+document.getElementById('close-settings-btn').addEventListener('click', closeSettingsModal);
+document.getElementById('cancel-settings-btn').addEventListener('click', closeSettingsModal);
+
+document.getElementById('settings-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  settingsMsg.textContent = 'Saving…';
+  settingsMsg.className = 'settings-msg';
+  const payload = {
+    work_start_time: document.getElementById('set-start-time').value,
+    late_grace_minutes: Number(document.getElementById('set-grace').value),
+    checkout_cooldown_seconds: Number(document.getElementById('set-cooldown').value),
+    recognition_threshold: Number(threshRange.value),
+    liveness_required: document.getElementById('set-liveness').checked,
+  };
+  const res = await fetch('/api/settings', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json();
+  if (data.ok) {
+    cachedSettings = data.settings;
+    document.getElementById('stat-cutoff-sub').textContent =
+      `Start ${cachedSettings.work_start_time} (+${cachedSettings.late_grace_minutes}m)`;
+    settingsMsg.textContent = 'Settings saved!';
+    setTimeout(closeSettingsModal, 450);
+  } else {
+    settingsMsg.textContent = data.error || 'Could not save settings.';
+    settingsMsg.className = 'settings-msg error';
+  }
+});
+
+// ---- Print / Save PDF Report ----
+document.getElementById('print-report-btn').addEventListener('click', () => {
+  const date = document.getElementById('date-picker').value || localDateIso();
+  const s = cachedSummary || { enrolled: 0, present_today: 0, late_today: 0, absent_today: 0, attendance_rate_pct: 0 };
+  document.getElementById('pr-meta').textContent =
+    `Report Date: ${date} · Generated: ${new Date().toLocaleString()}`;
+  document.getElementById('pr-kpis').innerHTML = `
+    <div class="pr-kpi"><span>Enrolled</span><strong>${s.enrolled}</strong></div>
+    <div class="pr-kpi"><span>Present</span><strong>${s.present_today}</strong></div>
+    <div class="pr-kpi"><span>Late</span><strong>${s.late_today}</strong></div>
+    <div class="pr-kpi"><span>Absent</span><strong>${s.absent_today}</strong></div>
+    <div class="pr-kpi"><span>Rate</span><strong>${s.attendance_rate_pct}%</strong></div>
+  `;
+
+  document.getElementById('pr-att-table').innerHTML = `
+    <thead><tr><th>Name</th><th>Code</th><th>Department</th><th>Status</th><th>Check-In</th><th>Check-Out</th><th>Duration</th><th>Method</th></tr></thead>
+    <tbody>
+      ${cachedArrivals.length === 0
+        ? '<tr><td colspan="8">No attendance entries recorded for this date.</td></tr>'
+        : cachedArrivals.map(r => `
+          <tr>
+            <td>${escapeHtml(r.name)}</td>
+            <td>${escapeHtml(r.member_code || '—')}</td>
+            <td>${escapeHtml(r.department || '—')}</td>
+            <td>${escapeHtml(r.status)}</td>
+            <td>${formatTime(r.check_in_time)}</td>
+            <td>${r.check_out_time ? formatTime(r.check_out_time) : '—'}</td>
+            <td>${r.duration_minutes != null ? r.duration_minutes + 'm' : '—'}</td>
+            <td>${escapeHtml(r.method)}</td>
+          </tr>
+        `).join('')}
+    </tbody>
+  `;
+
+  document.getElementById('pr-abs-table').innerHTML = `
+    <thead><tr><th>Name</th><th>Code</th><th>Department</th></tr></thead>
+    <tbody>
+      ${cachedAbsent.length === 0
+        ? '<tr><td colspan="3">No absent members for this date.</td></tr>'
+        : cachedAbsent.map(r => `
+          <tr>
+            <td>${escapeHtml(r.name)}</td>
+            <td>${escapeHtml(r.member_code || '—')}</td>
+            <td>${escapeHtml(r.department || '—')}</td>
+          </tr>
+        `).join('')}
+    </tbody>
+  `;
+
+  window.print();
+});
+
+// ---- Exports & Polling ----
 document.getElementById('export-csv-btn').addEventListener('click', () => {
   const date = document.getElementById('date-picker').value || localDateIso();
   window.location.href = `/api/attendance/export?date=${encodeURIComponent(date)}`;
 });
 
+document.getElementById('export-range-btn').addEventListener('click', () => {
+  const start = document.getElementById('range-start').value || localDateIso(-6);
+  const end = document.getElementById('range-end').value || localDateIso();
+  window.location.href = `/api/attendance/export?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`;
+});
+
+document.getElementById('date-picker').value = localDateIso();
+document.getElementById('range-start').value = localDateIso(-6);
+document.getElementById('range-end').value = localDateIso();
+
+document.getElementById('date-picker').addEventListener('change', () => {
+  refreshSummary();
+  refreshArrivals();
+  refreshAbsent();
+  if (activeTab === 'trends') refreshTrends();
+});
+
+document.getElementById('table-search').addEventListener('input', () => {
+  renderArrivals();
+  renderAbsent();
+  renderRoster();
+});
+
+function refreshAll() {
+  refreshSummary();
+  refreshArrivals();
+  refreshAbsent();
+  refreshRoster();
+  if (activeTab === 'trends') refreshTrends();
+}
+
+pollHealth();
+loadSettings();
 refreshAll();
-setInterval(refreshAll, 4000);
+setInterval(refreshAll, 4500);
 </script>
 </body>
 </html>

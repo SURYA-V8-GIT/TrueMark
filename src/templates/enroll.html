@@ -22,6 +22,8 @@
     --cyan-soft: rgba(56, 189, 248, 0.14);
     --emerald: #10B981;
     --emerald-soft: rgba(16, 185, 129, 0.14);
+    --amber: #F59E0B;
+    --amber-soft: rgba(245, 158, 11, 0.14);
     --danger: #EF4444;
     --danger-soft: rgba(239, 68, 68, 0.14);
     --radius: 14px;
@@ -36,9 +38,9 @@
     color: var(--text);
     font-family: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
     -webkit-font-smoothing: antialiased;
-    padding: 28px 24px 64px;
+    padding: 24px 24px 56px;
   }
-  .wrap { max-width: 1120px; margin: 0 auto; }
+  .wrap { max-width: 1180px; margin: 0 auto; }
 
   .topbar {
     display: flex;
@@ -47,7 +49,7 @@
     gap: 16px;
     flex-wrap: wrap;
     padding: 14px 18px;
-    margin-bottom: 28px;
+    margin-bottom: 24px;
     background: rgba(17, 24, 39, 0.85);
     border: 1px solid var(--border);
     border-radius: var(--radius);
@@ -63,6 +65,26 @@
   .brand-title { font-weight: 700; font-size: 17px; letter-spacing: -0.02em; display: block; }
   .brand-sub { font-size: 11px; color: var(--text-muted); display: block; }
 
+  .top-right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .engine-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-size: 11px;
+    padding: 6px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text-muted);
+  }
+  .engine-pill .dot {
+    width: 7px; height: 7px; border-radius: 50%; background: var(--amber);
+    box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.2);
+  }
+  .engine-pill.ready { border-color: rgba(16, 185, 129, 0.35); color: var(--emerald); background: var(--emerald-soft); }
+  .engine-pill.ready .dot { background: var(--emerald); box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2); }
+
   nav.topnav { display: flex; gap: 8px; flex-wrap: wrap; }
   nav.topnav a {
     font-size: 13px; font-weight: 600; text-decoration: none;
@@ -72,41 +94,71 @@
   nav.topnav a:hover:not(.active) { color: var(--text); background: rgba(255, 255, 255, 0.04); border-color: var(--border); }
   nav.topnav a.active { color: #090D16; background: var(--cyan); border-color: var(--cyan); }
 
-  header { margin-bottom: 24px; }
+  header.page-header { margin-bottom: 22px; }
   .eyebrow {
     font-family: 'JetBrains Mono', Consolas, monospace;
     font-size: 11px; letter-spacing: 0.14em; color: var(--cyan);
     text-transform: uppercase; display: block; margin-bottom: 6px;
   }
-  h1 { font-weight: 700; font-size: 30px; margin: 0; letter-spacing: -0.025em; }
+  h1 { font-weight: 700; font-size: 28px; margin: 0; letter-spacing: -0.025em; }
 
-  .main-grid { display: grid; grid-template-columns: 1fr 1.15fr; gap: 20px; align-items: start; }
-  @media (max-width: 860px) { .main-grid { grid-template-columns: 1fr; } }
+  .main-grid { display: grid; grid-template-columns: 1.05fr 1.15fr; gap: 20px; align-items: start; }
+  @media (max-width: 900px) { .main-grid { grid-template-columns: 1fr; } }
 
   .panel {
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    padding: 22px;
+    padding: 20px;
     box-shadow: var(--shadow);
   }
-  .panel h2 {
-    font-size: 16px; font-weight: 700; margin: 0 0 14px;
-    display: flex; justify-content: space-between; align-items: center;
+  .panel-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
   }
+  .panel h2 { font-size: 16px; font-weight: 700; margin: 0; }
+
+  .search-input {
+    font-family: inherit;
+    font-size: 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 7px 11px;
+    background: var(--bg);
+    color: var(--text);
+    width: 190px;
+    outline: none;
+  }
+  .search-input:focus { border-color: var(--cyan); }
 
   /* Roster */
-  .roster-row {
+  .roster-scroll { max-height: 620px; overflow-y: auto; }
+  .roster-card {
+    padding: 12px 10px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .roster-top {
     display: grid;
-    grid-template-columns: 1fr auto auto auto;
+    grid-template-columns: 1fr auto auto;
     align-items: center;
     gap: 8px;
-    padding: 10px 4px;
-    border-top: 1px solid var(--border);
   }
-  .roster-row input.name-edit {
+  .roster-sub {
+    display: grid;
+    grid-template-columns: 1fr 1fr auto;
+    align-items: center;
+    gap: 8px;
+  }
+  .inline-edit {
     font-family: inherit;
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 600;
     border: 1px solid transparent;
     background: transparent;
@@ -115,12 +167,20 @@
     border-radius: 7px;
     width: 100%;
   }
-  .roster-row input.name-edit:focus {
+  .inline-edit.sub {
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--text-muted);
+    background: rgba(9, 13, 22, 0.45);
+    border-color: var(--border);
+  }
+  .inline-edit:focus {
     border-color: var(--cyan);
     background: var(--bg);
+    color: var(--text);
     outline: none;
   }
-  .roster-row .meta {
+  .meta {
     font-family: 'JetBrains Mono', Consolas, monospace;
     font-size: 11px;
     color: var(--text-muted);
@@ -134,7 +194,7 @@
     background: var(--surface-2);
     color: var(--text-muted);
     border-radius: 7px;
-    padding: 6px 10px;
+    padding: 5px 10px;
     cursor: pointer;
     white-space: nowrap;
     transition: all 0.15s ease;
@@ -149,7 +209,7 @@
   }
 
   /* Capture studio */
-  label {
+  label.field-label {
     display: block;
     font-family: 'JetBrains Mono', Consolas, monospace;
     font-size: 11px;
@@ -158,7 +218,7 @@
     color: var(--text-muted);
     margin-bottom: 6px;
   }
-  select, input[type=text] {
+  select, input.text-field {
     width: 100%;
     font-family: inherit;
     font-size: 14px;
@@ -167,16 +227,17 @@
     border-radius: 9px;
     background: var(--bg);
     color: var(--text);
-    margin-bottom: 14px;
+    margin-bottom: 12px;
     outline: none;
   }
-  select:focus, input[type=text]:focus { border-color: var(--cyan); }
+  select:focus, input.text-field:focus { border-color: var(--cyan); }
+  .two-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
   .mode-toggle {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 8px;
-    margin-bottom: 16px;
+    margin-bottom: 14px;
     padding: 4px;
     background: var(--bg);
     border: 1px solid var(--border);
@@ -196,12 +257,7 @@
   }
   .mode-toggle button.active { background: var(--surface-2); color: var(--cyan); box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.35); }
 
-  .cam-controls {
-    display: flex;
-    gap: 10px;
-    margin-bottom: 14px;
-    flex-wrap: wrap;
-  }
+  .cam-controls { display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
   button.start-cam {
     flex: 1;
     font-family: inherit;
@@ -229,8 +285,6 @@
     padding: 10px 14px;
     cursor: pointer;
     margin: 0;
-    text-transform: none;
-    letter-spacing: 0;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -244,7 +298,7 @@
     background: #05080F;
     border: 1px solid var(--border);
     aspect-ratio: 4/3;
-    margin-bottom: 14px;
+    margin-bottom: 12px;
   }
   video { width: 100%; height: 100%; object-fit: cover; display: block; transform: scaleX(-1); }
   .reticle {
@@ -253,6 +307,38 @@
     border: 1.5px dashed rgba(56, 189, 248, 0.45);
     border-radius: 50% 50% 46% 46%;
     pointer-events: none;
+  }
+
+  /* Real-time quality telemetry grid */
+  .quality-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  @media (max-width: 540px) { .quality-grid { grid-template-columns: repeat(2, 1fr); } }
+  .q-card {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 8px 10px;
+  }
+  .q-card.ok { border-color: rgba(16, 185, 129, 0.4); background: rgba(16, 185, 129, 0.07); }
+  .q-card.bad { border-color: rgba(239, 68, 68, 0.45); background: rgba(239, 68, 68, 0.08); }
+  .q-label {
+    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+    display: block;
+    margin-bottom: 3px;
+  }
+  .q-value {
+    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text);
   }
 
   .pose-list { display: flex; flex-direction: column; gap: 8px; }
@@ -298,12 +384,22 @@
   .capture-status.error { color: var(--danger); }
   .capture-status.success { color: var(--emerald); }
 
-  footer.footer {
-    margin-top: 32px;
-    text-align: center;
-    font-size: 12px;
-    color: var(--text-muted);
+  /* Delete modal */
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(5, 8, 15, 0.78); backdrop-filter: blur(5px);
+    display: none; align-items: center; justify-content: center; padding: 20px; z-index: 50;
   }
+  .modal-backdrop.open { display: flex; }
+  .modal-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 22px; max-width: 420px; width: 100%; box-shadow: var(--shadow);
+  }
+  .modal-card h3 { margin: 0 0 8px; font-size: 17px; }
+  .modal-card p { margin: 0 0 18px; font-size: 13px; color: var(--text-muted); line-height: 1.5; }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 10px; }
+  .btn-danger { background: var(--danger); border-color: var(--danger); color: #fff; font-weight: 600; padding: 8px 14px; border-radius: 8px; border: none; cursor: pointer; }
+
+  footer.footer { margin-top: 28px; text-align: center; font-size: 12px; color: var(--text-muted); }
 </style>
 </head>
 <body>
@@ -321,26 +417,32 @@
         <span class="brand-sub">{{ app_tagline }}</span>
       </span>
     </a>
-    <nav class="topnav">
-      <a href="/">Dashboard</a>
-      <a href="/recognize">Live Recognition</a>
-      <a href="/enroll" class="active">Enroll &amp; Manage</a>
-    </nav>
+    <div class="top-right">
+      <span class="engine-pill" id="ai-engine-pill"><span class="dot"></span><span id="ai-engine-text">Warming AI…</span></span>
+      <nav class="topnav">
+        <a href="/">Dashboard</a>
+        <a href="/recognize">Live Recognition</a>
+        <a href="/enroll" class="active">Enroll &amp; Manage</a>
+      </nav>
+    </div>
   </div>
 
-  <header>
-    <span class="eyebrow">Biometric Enrollment Studio</span>
+  <header class="page-header">
+    <span class="eyebrow">Quality-Gated Biometric Enrollment Studio</span>
     <h1>Enroll &amp; Manage Roster</h1>
   </header>
 
   <div class="main-grid">
     <div class="panel">
-      <h2>Enrolled Directory</h2>
-      <div id="roster-rows"></div>
+      <div class="panel-head">
+        <h2>Enrolled Directory</h2>
+        <input type="search" class="search-input" id="roster-search" placeholder="Search name, code, dept…">
+      </div>
+      <div class="roster-scroll" id="roster-rows"></div>
     </div>
 
     <div class="panel">
-      <h2 id="capture-heading">Enroll a New Member</h2>
+      <h2 id="capture-heading" style="margin:0 0 14px;">Enroll a New Member</h2>
 
       <div class="mode-toggle">
         <button type="button" id="mode-new" class="active">New Member</button>
@@ -348,12 +450,22 @@
       </div>
 
       <div id="new-name-field">
-        <label for="new-name">Full Name</label>
-        <input type="text" id="new-name" placeholder="Enter member's full name">
+        <label class="field-label" for="new-name">Full Name</label>
+        <input type="text" class="text-field" id="new-name" placeholder="Enter member's full name">
+        <div class="two-cols">
+          <div>
+            <label class="field-label" for="new-code">Member Code (Optional)</label>
+            <input type="text" class="text-field" id="new-code" placeholder="e.g. EMP-104 / CS-21">
+          </div>
+          <div>
+            <label class="field-label" for="new-dept">Department (Optional)</label>
+            <input type="text" class="text-field" id="new-dept" placeholder="e.g. Engineering">
+          </div>
+        </div>
       </div>
 
       <div id="existing-name-field" style="display:none;">
-        <label for="existing-select">Select Member</label>
+        <label class="field-label" for="existing-select">Select Member</label>
         <select id="existing-select"></select>
       </div>
 
@@ -369,6 +481,13 @@
         <div class="reticle" aria-hidden="true"></div>
       </div>
 
+      <div class="quality-grid" id="quality-grid">
+        <div class="q-card" id="q-sharp"><span class="q-label">Sharpness</span><span class="q-value" id="q-sharp-val">&mdash;</span></div>
+        <div class="q-card" id="q-light"><span class="q-label">Lighting</span><span class="q-value" id="q-light-val">&mdash;</span></div>
+        <div class="q-card" id="q-pose"><span class="q-label">Pose Angle</span><span class="q-value" id="q-pose-val">&mdash;</span></div>
+        <div class="q-card" id="q-size"><span class="q-label">Face Size</span><span class="q-value" id="q-size-val">&mdash;</span></div>
+      </div>
+
       <div class="capture-status" id="capture-status"></div>
 
       <div class="pose-list" id="pose-list"></div>
@@ -378,6 +497,17 @@
   <footer class="footer">
     {{ app_name }} &middot; {{ app_tagline }} &middot; Built by {{ app_author }}
   </footer>
+</div>
+
+<div class="modal-backdrop" id="delete-modal">
+  <div class="modal-card">
+    <h3>Delete Enrolled Member</h3>
+    <p id="delete-modal-text">Remove this member and all associated face embeddings and attendance records?</p>
+    <div class="modal-actions">
+      <button type="button" class="secondary-btn" id="delete-cancel-btn">Cancel</button>
+      <button type="button" class="btn-danger" id="delete-confirm-btn">Delete Member</button>
+    </div>
+  </div>
 </div>
 
 <canvas id="canvas" style="display:none;"></canvas>
@@ -392,8 +522,12 @@ const POSES = [
 ];
 
 let stream = null;
+let qualityTimer = null;
+let qualityInFlight = false;
 let capturedPoses = new Set();
 let mode = 'new';
+let cachedRoster = [];
+let pendingDeleteName = null;
 
 const video = document.getElementById('video');
 const canvas = document.getElementById('canvas');
@@ -406,10 +540,39 @@ const photoUpload = document.getElementById('photo-upload');
 const newNameField = document.getElementById('new-name-field');
 const existingNameField = document.getElementById('existing-name-field');
 const newNameInput = document.getElementById('new-name');
+const newCodeInput = document.getElementById('new-code');
+const newDeptInput = document.getElementById('new-dept');
 const existingSelect = document.getElementById('existing-select');
 const modeNewBtn = document.getElementById('mode-new');
 const modeExistingBtn = document.getElementById('mode-existing');
 const captureHeading = document.getElementById('capture-heading');
+const rosterSearch = document.getElementById('roster-search');
+const deleteModal = document.getElementById('delete-modal');
+
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str == null ? '' : String(str);
+  return div.innerHTML;
+}
+
+async function pollHealth() {
+  try {
+    const res = await fetch('/api/health');
+    const data = await res.json();
+    const pill = document.getElementById('ai-engine-pill');
+    const txt = document.getElementById('ai-engine-text');
+    if (data.ready) {
+      pill.classList.add('ready');
+      txt.textContent = 'AI Engine Ready';
+    } else {
+      pill.classList.remove('ready');
+      txt.textContent = data.warming_up ? 'Warming AI…' : 'AI Standby';
+      setTimeout(pollHealth, 1200);
+    }
+  } catch {
+    setTimeout(pollHealth, 2500);
+  }
+}
 
 function currentName() {
   return mode === 'new' ? newNameInput.value.trim() : existingSelect.value;
@@ -442,6 +605,74 @@ function describeCameraError(err) {
     return 'Webcam is busy in another tab or application. Close it and retry.';
   }
   return 'Camera access was blocked or unavailable.';
+}
+
+function renderQualityIndicators(quality, faceDetected = true) {
+  const qSharp = document.getElementById('q-sharp');
+  const qLight = document.getElementById('q-light');
+  const qPose = document.getElementById('q-pose');
+  const qSize = document.getElementById('q-size');
+  const qSharpVal = document.getElementById('q-sharp-val');
+  const qLightVal = document.getElementById('q-light-val');
+  const qPoseVal = document.getElementById('q-pose-val');
+  const qSizeVal = document.getElementById('q-size-val');
+
+  if (!faceDetected || !quality || quality.sharpness === undefined) {
+    [qSharp, qLight, qPose, qSize].forEach(c => { c.className = 'q-card'; });
+    qSharpVal.textContent = 'No face';
+    qLightVal.textContent = '—';
+    qPoseVal.textContent = '—';
+    qSizeVal.textContent = '—';
+    return;
+  }
+
+  qSharp.className = 'q-card ' + (quality.sharpness_ok ? 'ok' : 'bad');
+  qSharpVal.textContent = `${quality.sharpness} ${quality.sharpness_ok ? '(Sharp)' : '(Blurry)'}`;
+
+  const lightOk = quality.lighting_status === 'ok';
+  qLight.className = 'q-card ' + (lightOk ? 'ok' : 'bad');
+  const lightLabel = lightOk ? 'Balanced' : (quality.lighting_status === 'dark' ? 'Too Dark' : 'Too Bright');
+  qLightVal.textContent = `${Math.round(quality.brightness)} (${lightLabel})`;
+
+  qPose.className = 'q-card ' + (quality.yaw != null ? 'ok' : '');
+  qPoseVal.textContent = quality.yaw != null
+    ? `Y ${quality.yaw}° · P ${quality.pitch}°`
+    : 'Detected';
+
+  qSize.className = 'q-card ' + (quality.size_ok ? 'ok' : 'bad');
+  qSizeVal.textContent = `${Math.round((quality.face_ratio || 0) * 100)}% ${quality.size_ok ? '(Good)' : '(Too Far)'}`;
+}
+
+function captureSnapshotDataUrl(quality = 0.85) {
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  const ctx = canvas.getContext('2d');
+  ctx.save();
+  ctx.translate(canvas.width, 0);
+  ctx.scale(-1, 1);
+  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+  ctx.restore();
+  return canvas.toDataURL('image/jpeg', quality);
+}
+
+async function pollLiveQuality() {
+  if (!stream || !video.videoWidth || qualityInFlight) return;
+  qualityInFlight = true;
+  try {
+    const dataUrl = captureSnapshotDataUrl(0.65);
+    const res = await fetch('/api/enroll/quality', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ image: dataUrl })
+    });
+    const data = await res.json();
+    if (data.ok) {
+      renderQualityIndicators(data.quality, data.face_detected);
+    }
+  } catch {
+  } finally {
+    qualityInFlight = false;
+  }
 }
 
 function renderPoseList() {
@@ -479,8 +710,10 @@ async function startCamera() {
     startBtn.textContent = 'Camera Active';
     startBtn.disabled = true;
     stopBtn.style.display = 'inline-flex';
-    statusEl.textContent = 'Align face inside the guide, then capture each pose below.';
+    statusEl.textContent = 'Check quality meters below, then capture each pose.';
     statusEl.className = 'capture-status';
+    clearInterval(qualityTimer);
+    qualityTimer = setInterval(pollLiveQuality, 500);
   } catch (err) {
     statusEl.textContent = describeCameraError(err);
     statusEl.className = 'capture-status error';
@@ -488,6 +721,8 @@ async function startCamera() {
 }
 
 function stopCamera() {
+  clearInterval(qualityTimer);
+  qualityTimer = null;
   if (stream) {
     stream.getTracks().forEach(t => t.stop());
     stream = null;
@@ -503,16 +738,29 @@ startBtn.addEventListener('click', startCamera);
 stopBtn.addEventListener('click', stopCamera);
 
 function sendEnrollmentSnapshot(name, poseLabel, dataUrl) {
-  statusEl.textContent = 'Processing biometric embedding...';
+  statusEl.textContent = 'Checking quality & computing ArcFace embedding…';
   statusEl.className = 'capture-status';
+
+  const payload = {
+    name,
+    pose_label: poseLabel,
+    image: dataUrl,
+  };
+  if (mode === 'new') {
+    payload.member_code = newCodeInput.value.trim();
+    payload.department = newDeptInput.value.trim();
+  }
 
   fetch('/api/enroll/capture', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name, pose_label: poseLabel, image: dataUrl })
+    body: JSON.stringify(payload)
   })
     .then(res => res.json())
     .then(data => {
+      if (data.quality) {
+        renderQualityIndicators(data.quality, data.quality.sharpness !== undefined);
+      }
       if (data.ok) {
         capturedPoses.add(poseLabel);
         renderPoseList();
@@ -524,7 +772,7 @@ function sendEnrollmentSnapshot(name, poseLabel, dataUrl) {
           statusEl.textContent += ' All 5 poses complete!';
         }
       } else {
-        statusEl.textContent = data.error || 'No face detected — try again.';
+        statusEl.textContent = data.error || 'Capture rejected — adjust lighting/distance and try again.';
         statusEl.className = 'capture-status error';
       }
     })
@@ -546,16 +794,7 @@ function capturePose(poseLabel) {
     statusEl.className = 'capture-status error';
     return;
   }
-
-  canvas.width = video.videoWidth;
-  canvas.height = video.videoHeight;
-  const ctx = canvas.getContext('2d');
-  ctx.save();
-  ctx.translate(canvas.width, 0);
-  ctx.scale(-1, 1);
-  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-  ctx.restore();
-  const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+  const dataUrl = captureSnapshotDataUrl(0.88);
   sendEnrollmentSnapshot(name, poseLabel, dataUrl);
 }
 
@@ -590,7 +829,6 @@ photoUpload.addEventListener('change', (evt) => {
 });
 
 // ---- Roster ----
-
 function timeAgo(iso) {
   if (!iso) return 'never seen';
   const then = new Date(iso.replace(' ', 'T'));
@@ -602,60 +840,87 @@ function timeAgo(iso) {
   return then.toLocaleDateString();
 }
 
-function escapeHtml(str) {
-  const div = document.createElement('div');
-  div.textContent = str;
-  return div.innerHTML;
-}
-
-async function loadRoster() {
-  const res = await fetch('/api/roster');
-  const rows = await res.json();
+function renderRoster() {
   const container = document.getElementById('roster-rows');
+  const query = rosterSearch.value.trim().toLowerCase();
+  const filtered = query
+    ? cachedRoster.filter(r =>
+        r.name.toLowerCase().includes(query) ||
+        (r.member_code || '').toLowerCase().includes(query) ||
+        (r.department || '').toLowerCase().includes(query)
+      )
+    : cachedRoster;
 
-  if (rows.length === 0) {
+  if (cachedRoster.length === 0) {
     container.innerHTML = '<div class="empty-state">No members enrolled yet. Add a member using the studio panel.</div>';
     return;
   }
+  if (filtered.length === 0) {
+    container.innerHTML = '<div class="empty-state">No matching members found.</div>';
+    return;
+  }
 
-  container.innerHTML = rows.map(r => `
-    <div class="roster-row" data-name="${escapeHtml(r.name)}">
-      <input type="text" class="name-edit" value="${escapeHtml(r.name)}">
-      <span class="meta">${r.embedding_count} pose${r.embedding_count === 1 ? '' : 's'} &middot; ${timeAgo(r.last_seen)}</span>
-      <button type="button" class="icon-btn save-btn">Save</button>
-      <button type="button" class="icon-btn danger delete-btn">Delete</button>
+  container.innerHTML = filtered.map(r => `
+    <div class="roster-card" data-name="${escapeHtml(r.name)}">
+      <div class="roster-top">
+        <input type="text" class="inline-edit name-edit" value="${escapeHtml(r.name)}" aria-label="Member name">
+        <span class="meta">${r.embedding_count} pose${r.embedding_count === 1 ? '' : 's'} &middot; ${r.attendance_pct_30d}% (30d) &middot; ${timeAgo(r.last_seen)}</span>
+        <button type="button" class="icon-btn danger delete-btn">Delete</button>
+      </div>
+      <div class="roster-sub">
+        <input type="text" class="inline-edit sub code-edit" value="${escapeHtml(r.member_code)}" placeholder="Member code">
+        <input type="text" class="inline-edit sub dept-edit" value="${escapeHtml(r.department)}" placeholder="Department">
+        <button type="button" class="icon-btn save-btn">Save</button>
+      </div>
     </div>
   `).join('');
 
-  container.querySelectorAll('.roster-row').forEach(row => {
-    const originalName = row.dataset.name;
-    const input = row.querySelector('.name-edit');
+  container.querySelectorAll('.roster-card').forEach(card => {
+    const originalName = card.dataset.name;
+    const nameInput = card.querySelector('.name-edit');
+    const codeInput = card.querySelector('.code-edit');
+    const deptInput = card.querySelector('.dept-edit');
 
-    row.querySelector('.save-btn').addEventListener('click', async () => {
-      const newName = input.value.trim();
-      if (!newName || newName === originalName) return;
+    card.querySelector('.save-btn').addEventListener('click', async () => {
+      const newName = nameInput.value.trim();
+      if (!newName) {
+        statusEl.textContent = 'Member name cannot be empty.';
+        statusEl.className = 'capture-status error';
+        return;
+      }
       const res = await fetch(`/api/people/${encodeURIComponent(originalName)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ new_name: newName })
+        body: JSON.stringify({
+          new_name: newName,
+          member_code: codeInput.value.trim(),
+          department: deptInput.value.trim(),
+        })
       });
       const data = await res.json();
       if (data.ok) {
         loadRoster();
         populateExistingSelect();
       } else {
-        alert(data.error || 'Could not rename.');
-        input.value = originalName;
+        statusEl.textContent = data.error || 'Could not update member.';
+        statusEl.className = 'capture-status error';
+        nameInput.value = originalName;
       }
     });
 
-    row.querySelector('.delete-btn').addEventListener('click', async () => {
-      if (!confirm(`Delete ${originalName}? This removes their embeddings and attendance history.`)) return;
-      await fetch(`/api/people/${encodeURIComponent(originalName)}`, { method: 'DELETE' });
-      loadRoster();
-      populateExistingSelect();
+    card.querySelector('.delete-btn').addEventListener('click', () => {
+      pendingDeleteName = originalName;
+      document.getElementById('delete-modal-text').textContent =
+        `Delete "${originalName}"? This permanently removes their face embeddings and attendance history.`;
+      deleteModal.classList.add('open');
     });
   });
+}
+
+async function loadRoster() {
+  const res = await fetch('/api/roster');
+  cachedRoster = await res.json();
+  renderRoster();
 }
 
 async function populateExistingSelect() {
@@ -666,6 +931,23 @@ async function populateExistingSelect() {
   if (rows.some(r => r.name === current)) existingSelect.value = current;
 }
 
+document.getElementById('delete-cancel-btn').addEventListener('click', () => {
+  pendingDeleteName = null;
+  deleteModal.classList.remove('open');
+});
+document.getElementById('delete-confirm-btn').addEventListener('click', async () => {
+  if (!pendingDeleteName) return;
+  const target = pendingDeleteName;
+  pendingDeleteName = null;
+  deleteModal.classList.remove('open');
+  await fetch(`/api/people/${encodeURIComponent(target)}`, { method: 'DELETE' });
+  loadRoster();
+  populateExistingSelect();
+});
+
+rosterSearch.addEventListener('input', renderRoster);
+
+pollHealth();
 renderPoseList();
 loadRoster();
 populateExistingSelect();

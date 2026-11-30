@@ -19,9 +19,13 @@
     --text: #F1F5F9;
     --text-muted: #94A3B8;
     --cyan: #38BDF8;
+    --cyan-soft: rgba(56, 189, 248, 0.14);
     --emerald: #10B981;
+    --emerald-soft: rgba(16, 185, 129, 0.14);
     --amber: #F59E0B;
+    --amber-soft: rgba(245, 158, 11, 0.14);
     --danger: #EF4444;
+    --danger-soft: rgba(239, 68, 68, 0.14);
     --radius: 14px;
     --shadow: 0 18px 40px -24px rgba(0, 0, 0, 0.8);
   }
@@ -34,9 +38,9 @@
     color: var(--text);
     font-family: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
     -webkit-font-smoothing: antialiased;
-    padding: 28px 24px 64px;
+    padding: 24px 24px 56px;
   }
-  .wrap { max-width: 960px; margin: 0 auto; }
+  .wrap { max-width: 1200px; margin: 0 auto; }
 
   .topbar {
     display: flex;
@@ -45,7 +49,7 @@
     gap: 16px;
     flex-wrap: wrap;
     padding: 14px 18px;
-    margin-bottom: 28px;
+    margin-bottom: 24px;
     background: rgba(17, 24, 39, 0.85);
     border: 1px solid var(--border);
     border-radius: var(--radius);
@@ -61,6 +65,26 @@
   .brand-title { font-weight: 700; font-size: 17px; letter-spacing: -0.02em; display: block; }
   .brand-sub { font-size: 11px; color: var(--text-muted); display: block; }
 
+  .top-right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .engine-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-size: 11px;
+    padding: 6px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text-muted);
+  }
+  .engine-pill .dot {
+    width: 7px; height: 7px; border-radius: 50%; background: var(--amber);
+    box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.2);
+  }
+  .engine-pill.ready { border-color: rgba(16, 185, 129, 0.35); color: var(--emerald); background: var(--emerald-soft); }
+  .engine-pill.ready .dot { background: var(--emerald); box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2); }
+
   nav.topnav { display: flex; gap: 8px; flex-wrap: wrap; }
   nav.topnav a {
     font-size: 13px; font-weight: 600; text-decoration: none;
@@ -70,8 +94,8 @@
   nav.topnav a:hover:not(.active) { color: var(--text); background: rgba(255, 255, 255, 0.04); border-color: var(--border); }
   nav.topnav a.active { color: #090D16; background: var(--cyan); border-color: var(--cyan); }
 
-  header {
-    margin-bottom: 22px;
+  header.page-header {
+    margin-bottom: 20px;
     display: flex;
     justify-content: space-between;
     align-items: flex-end;
@@ -83,36 +107,77 @@
     font-size: 11px; letter-spacing: 0.14em; color: var(--cyan);
     text-transform: uppercase; display: block; margin-bottom: 6px;
   }
-  h1 { font-weight: 700; font-size: 30px; margin: 0; letter-spacing: -0.025em; }
+  h1 { font-weight: 700; font-size: 28px; margin: 0; letter-spacing: -0.025em; }
+
+  .header-controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+
+  .mode-switch {
+    display: inline-flex;
+    padding: 4px;
+    border-radius: 10px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    gap: 4px;
+  }
+  .mode-switch button {
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    padding: 7px 12px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .mode-switch button.active-strict {
+    background: var(--emerald-soft);
+    color: var(--emerald);
+    box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.4);
+  }
+  .mode-switch button.active-kiosk {
+    background: var(--cyan-soft);
+    color: var(--cyan);
+    box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.4);
+  }
 
   .timer-box {
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 10px 16px;
+    border-radius: 11px;
+    padding: 7px 14px;
     text-align: right;
   }
   .timer-label {
     font-family: 'JetBrains Mono', Consolas, monospace;
-    font-size: 10px;
+    font-size: 9px;
     letter-spacing: 0.14em;
     color: var(--text-muted);
     text-transform: uppercase;
   }
   .timer-value {
     font-family: 'JetBrains Mono', Consolas, monospace;
-    font-size: 28px;
+    font-size: 22px;
     font-weight: 600;
     color: var(--text);
     font-variant-numeric: tabular-nums;
   }
   .timer-value.low { color: var(--danger); }
 
+  .grid-layout {
+    display: grid;
+    grid-template-columns: 1.5fr 1fr;
+    gap: 18px;
+    align-items: start;
+  }
+  @media (max-width: 920px) { .grid-layout { grid-template-columns: 1fr; } }
+
   .panel {
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    padding: 20px;
+    padding: 18px;
     box-shadow: var(--shadow);
   }
 
@@ -125,38 +190,48 @@
     aspect-ratio: 4 / 3;
   }
   video { width: 100%; height: 100%; object-fit: cover; display: block; transform: scaleX(-1); }
-
-  .overlay-label {
+  canvas#hud-canvas {
     position: absolute;
-    left: 16px;
-    bottom: 16px;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  .hud-pill {
+    position: absolute;
+    left: 14px;
+    top: 14px;
     font-family: 'JetBrains Mono', Consolas, monospace;
-    font-size: 14px;
-    font-weight: 500;
-    padding: 10px 16px;
-    border-radius: 10px;
-    background: rgba(9, 13, 22, 0.84);
-    border: 1px solid rgba(148, 163, 184, 0.25);
+    font-size: 11px;
+    padding: 6px 11px;
+    border-radius: 8px;
+    background: rgba(9, 13, 22, 0.82);
+    border: 1px solid rgba(148, 163, 184, 0.24);
     backdrop-filter: blur(8px);
     color: var(--text);
-    transition: all 0.2s ease;
   }
-  .overlay-label.matched {
-    background: rgba(16, 185, 129, 0.9);
-    border-color: rgba(16, 185, 129, 1);
-    color: #052E16;
-    font-weight: 600;
+  .hud-pill.warn { border-color: rgba(245, 158, 11, 0.65); color: var(--amber); }
+  .hud-pill.ok { border-color: rgba(16, 185, 129, 0.55); color: var(--emerald); }
+  .hud-pill.danger { border-color: rgba(239, 68, 68, 0.7); color: var(--danger); }
+
+  .telemetry-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 12px;
+    padding: 9px 12px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-size: 11px;
+    color: var(--text-muted);
   }
-  .overlay-label.unknown {
-    background: rgba(239, 68, 68, 0.86);
-    border-color: rgba(239, 68, 68, 1);
-    color: #FFFFFF;
-  }
-  .overlay-label.uncertain {
-    background: rgba(245, 158, 11, 0.88);
-    border-color: rgba(245, 158, 11, 1);
-    color: #1F1300;
-  }
+  .telemetry-metrics { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+  .metric-val { color: var(--text); font-weight: 600; }
 
   .status-row {
     display: flex;
@@ -164,54 +239,77 @@
     align-items: center;
     gap: 12px;
     flex-wrap: wrap;
-    margin-top: 16px;
-    font-family: 'JetBrains Mono', Consolas, monospace;
+    margin-top: 12px;
     font-size: 12px;
     color: var(--text-muted);
   }
-  .status-actions { display: flex; gap: 8px; }
+  .status-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
-  button {
+  button.btn {
     font-family: inherit;
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 600;
     border: 1px solid var(--border);
     background: var(--surface-2);
     color: var(--text);
     border-radius: 9px;
-    padding: 9px 15px;
+    padding: 8px 13px;
     cursor: pointer;
     transition: all 0.15s ease;
   }
-  button:hover { border-color: var(--border-hover); }
-  button.primary { background: var(--cyan); color: #090D16; border-color: var(--cyan); }
+  button.btn:hover { border-color: var(--border-hover); }
+  button.btn.primary { background: var(--cyan); color: #090D16; border-color: var(--cyan); }
 
-  .feed { margin-top: 20px; }
-  .feed h2 { font-size: 15px; font-weight: 700; margin: 0 0 10px; }
-  .feed-row {
+  .feed-head {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 11px 6px;
-    border-top: 1px solid var(--border);
+    margin-bottom: 12px;
+  }
+  .feed-head h2 { font-size: 15px; font-weight: 700; margin: 0; }
+  .feed-scroll { max-height: 520px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+
+  .event-card {
+    padding: 11px 12px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    border-radius: 10px;
+    animation: slideIn 0.2s ease-out;
+  }
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateY(-4px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  .event-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 5px; }
+  .event-name { font-weight: 600; font-size: 14px; }
+  .event-time { font-family: 'JetBrains Mono', Consolas, monospace; font-size: 11px; color: var(--text-muted); }
+  .event-badges { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+
+  .pill {
     font-family: 'JetBrains Mono', Consolas, monospace;
-    font-size: 13px;
-  }
-  .feed-row .name { font-family: inherit; font-weight: 600; }
-  .feed-row .time { color: var(--text-muted); font-size: 12px; }
-
-  .permission-note {
-    font-size: 12px;
+    font-size: 10px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    background: rgba(148, 163, 184, 0.14);
     color: var(--text-muted);
-    margin: 12px 0 0;
   }
+  .pill.present { background: var(--emerald-soft); color: var(--emerald); }
+  .pill.late { background: var(--amber-soft); color: var(--amber); }
+  .pill.checkout { background: var(--cyan-soft); color: var(--cyan); }
+  .pill.liveness { background: rgba(16, 185, 129, 0.1); color: #34D399; border: 1px solid rgba(16, 185, 129, 0.25); }
 
-  footer.footer {
-    margin-top: 32px;
+  .empty-feed {
+    padding: 28px 10px;
     text-align: center;
-    font-size: 12px;
     color: var(--text-muted);
+    font-size: 13px;
+    border-top: 1px solid var(--border);
   }
+
+  .permission-note { font-size: 12px; color: var(--text-muted); margin: 10px 0 0; }
+  footer.footer { margin-top: 28px; text-align: center; font-size: 12px; color: var(--text-muted); }
 </style>
 </head>
 <body>
@@ -229,44 +327,71 @@
         <span class="brand-sub">{{ app_tagline }}</span>
       </span>
     </a>
-    <nav class="topnav">
-      <a href="/">Dashboard</a>
-      <a href="/recognize" class="active">Live Recognition</a>
-      <a href="/enroll">Enroll &amp; Manage</a>
-    </nav>
+    <div class="top-right">
+      <span class="engine-pill" id="ai-engine-pill"><span class="dot"></span><span id="ai-engine-text">Warming AI…</span></span>
+      <nav class="topnav">
+        <a href="/">Dashboard</a>
+        <a href="/recognize" class="active">Live Recognition</a>
+        <a href="/enroll">Enroll &amp; Manage</a>
+      </nav>
+    </div>
   </div>
 
-  <header>
+  <header class="page-header">
     <div>
-      <span class="eyebrow">Active Biometric Scanner</span>
+      <span class="eyebrow">Multi-Face Biometric HUD &amp; Anti-Spoofing</span>
       <h1>Live Recognition</h1>
     </div>
-    <div class="timer-box">
-      <div class="timer-label">Session Ends In</div>
-      <div class="timer-value" id="timer">10:00</div>
+    <div class="header-controls">
+      <div class="mode-switch" role="group" aria-label="Liveness anti-spoofing mode">
+        <button type="button" id="mode-strict-btn">Strict Anti-Spoof</button>
+        <button type="button" id="mode-kiosk-btn">Fast Kiosk Mode</button>
+      </div>
+      <button type="button" class="btn" id="audio-toggle-btn">Sound: On</button>
+      <div class="timer-box">
+        <div class="timer-label">Session Ends In</div>
+        <div class="timer-value" id="timer">10:00</div>
+      </div>
     </div>
   </header>
 
-  <div class="panel">
-    <div class="stage">
-      <video id="video" autoplay muted playsinline></video>
-      <div class="overlay-label" id="overlay">Starting camera&hellip;</div>
-    </div>
-    <div class="status-row">
-      <span id="status-text">Waiting for camera permission&hellip;</span>
-      <div class="status-actions">
-        <button type="button" id="retry-cam-btn" style="display:none;">Retry Camera</button>
-        <button type="button" id="end-btn">End Session Now</button>
+  <div class="grid-layout">
+    <div class="panel">
+      <div class="stage" id="stage">
+        <video id="video" autoplay muted playsinline></video>
+        <canvas id="hud-canvas"></canvas>
+        <div class="hud-pill" id="hud-banner">Starting camera&hellip;</div>
       </div>
-    </div>
-    <p class="permission-note">Webcam frames are analyzed locally in memory. The camera automatically shuts down when the 10-minute session ends and returns you to the Dashboard.</p>
-  </div>
 
-  <div class="feed panel">
-    <h2>This Session's Verified Arrivals</h2>
-    <div id="feed-rows">
-      <div class="feed-row"><span class="name" style="color: var(--text-muted);">No arrivals logged yet this session.</span><span class="time"></span></div>
+      <div class="telemetry-bar">
+        <div class="telemetry-metrics">
+          <span>FPS: <span class="metric-val" id="fps-val">0.0</span></span>
+          <span>Latency: <span class="metric-val" id="latency-val">&mdash; ms</span></span>
+          <span>Faces: <span class="metric-val" id="faces-val">0</span></span>
+          <span>EAR: <span class="metric-val" id="ear-val">&mdash;</span></span>
+        </div>
+        <span id="mode-caption">Strict Anti-Spoof (Blink Required)</span>
+      </div>
+
+      <div class="status-row">
+        <span id="status-text">Waiting for camera permission&hellip;</span>
+        <div class="status-actions">
+          <button type="button" class="btn" id="retry-cam-btn" style="display:none;">Retry Camera</button>
+          <button type="button" class="btn" id="end-btn">End Session Now</button>
+        </div>
+      </div>
+      <p class="permission-note">Processes up to 5 faces concurrently in local memory. Blink naturally in Strict Anti-Spoof mode to verify liveness before check-in or check-out.</p>
     </div>
+
+    <aside class="panel">
+      <div class="feed-head">
+        <h2>Live Scan Events</h2>
+        <span class="pill" id="feed-count">0 today</span>
+      </div>
+      <div class="feed-scroll" id="feed-rows">
+        <div class="empty-feed">Waiting for verified arrivals&hellip;</div>
+      </div>
+    </aside>
   </div>
 
   <footer class="footer">
@@ -274,28 +399,397 @@
   </footer>
 </div>
 
-<canvas id="canvas" style="display:none;"></canvas>
+<canvas id="capture-canvas" style="display:none;"></canvas>
 
 <script>
 const SESSION_SECONDS = 10 * 60;
-const CAPTURE_INTERVAL_MS = 1500;
+const LOOP_DELAY_MS = 90;
+const SESSION_ID = 'web-' + Math.random().toString(36).slice(2, 10);
 
 let secondsLeft = SESSION_SECONDS;
 let stream = null;
-let captureTimer = null;
+let loopTimer = null;
 let countdownTimer = null;
 let ended = false;
-let loggedAny = false;
 let inFlight = false;
+let livenessRequired = true;
+let audioMuted = localStorage.getItem('va_muted') === '1';
+let audioCtx = null;
+let lastWarnSoundAt = 0;
+let fpsTimestamps = [];
+let latestFaces = [];
+let latestFrameW = 640;
+let latestFrameH = 480;
 
 const video = document.getElementById('video');
-const canvas = document.getElementById('canvas');
-const overlay = document.getElementById('overlay');
+const stage = document.getElementById('stage');
+const hudCanvas = document.getElementById('hud-canvas');
+const captureCanvas = document.getElementById('capture-canvas');
+const hudBanner = document.getElementById('hud-banner');
 const statusText = document.getElementById('status-text');
 const timerEl = document.getElementById('timer');
 const feedRows = document.getElementById('feed-rows');
+const feedCountEl = document.getElementById('feed-count');
 const retryBtn = document.getElementById('retry-cam-btn');
+const strictBtn = document.getElementById('mode-strict-btn');
+const kioskBtn = document.getElementById('mode-kiosk-btn');
+const audioToggleBtn = document.getElementById('audio-toggle-btn');
+const fpsVal = document.getElementById('fps-val');
+const latencyVal = document.getElementById('latency-val');
+const facesVal = document.getElementById('faces-val');
+const earVal = document.getElementById('ear-val');
+const modeCaption = document.getElementById('mode-caption');
 
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str == null ? '' : String(str);
+  return div.innerHTML;
+}
+
+function formatTime(iso) {
+  if (!iso) return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const d = new Date(iso.replace(' ', 'T'));
+  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+// ---- Engine Health Pill ----
+async function pollHealth() {
+  try {
+    const res = await fetch('/api/health');
+    const data = await res.json();
+    const pill = document.getElementById('ai-engine-pill');
+    const txt = document.getElementById('ai-engine-text');
+    if (data.ready) {
+      pill.classList.add('ready');
+      txt.textContent = 'AI Engine Ready';
+    } else {
+      pill.classList.remove('ready');
+      txt.textContent = data.warming_up ? 'Warming AI…' : 'AI Standby';
+      setTimeout(pollHealth, 1200);
+    }
+  } catch {
+    setTimeout(pollHealth, 2500);
+  }
+}
+
+// ---- Web Audio Chimes (100% offline, zero external files) ----
+function ensureAudioContext() {
+  if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    audioCtx = new Ctx();
+  }
+  if (audioCtx && audioCtx.state === 'suspended') {
+    audioCtx.resume().catch(() => {});
+  }
+  return audioCtx;
+}
+
+function playToneSequence(freqs, durSec = 0.11, gapSec = 0.09, type = 'sine', gainVal = 0.09) {
+  if (audioMuted) return;
+  const ctx = ensureAudioContext();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  freqs.forEach((f, idx) => {
+    const start = now + idx * gapSec;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(f, start);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(gainVal, start + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + durSec);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(start);
+    osc.stop(start + durSec + 0.02);
+  });
+}
+
+function playCheckInChime() { playToneSequence([523.25, 659.25], 0.14, 0.11, 'sine', 0.10); }
+function playCheckOutChime() { playToneSequence([659.25, 880.0], 0.14, 0.11, 'sine', 0.10); }
+function playWarningTone() {
+  const now = Date.now();
+  if (now - lastWarnSoundAt < 4000) return;
+  lastWarnSoundAt = now;
+  playToneSequence([240, 190], 0.12, 0.11, 'triangle', 0.07);
+}
+
+function updateAudioButton() {
+  audioToggleBtn.textContent = audioMuted ? 'Sound: Muted' : 'Sound: On';
+}
+audioToggleBtn.addEventListener('click', () => {
+  audioMuted = !audioMuted;
+  localStorage.setItem('va_muted', audioMuted ? '1' : '0');
+  updateAudioButton();
+  if (!audioMuted) ensureAudioContext();
+});
+updateAudioButton();
+
+// ---- Liveness Mode Setting ----
+function renderLivenessToggle() {
+  strictBtn.className = livenessRequired ? 'active-strict' : '';
+  kioskBtn.className = !livenessRequired ? 'active-kiosk' : '';
+  modeCaption.textContent = livenessRequired
+    ? 'Strict Anti-Spoof (Blink Required)'
+    : 'Fast Kiosk Mode (Instant Match)';
+}
+
+async function loadSettings() {
+  try {
+    const res = await fetch('/api/settings');
+    const data = await res.json();
+    livenessRequired = Boolean(data.liveness_required);
+    renderLivenessToggle();
+  } catch {}
+}
+
+async function setLivenessMode(required) {
+  livenessRequired = required;
+  renderLivenessToggle();
+  try {
+    await fetch('/api/settings', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ liveness_required: required })
+    });
+  } catch {}
+}
+
+strictBtn.addEventListener('click', () => setLivenessMode(true));
+kioskBtn.addEventListener('click', () => setLivenessMode(false));
+
+// ---- Feed ----
+function buildEventCard(item, liveAction) {
+  const card = document.createElement('div');
+  card.className = 'event-card';
+
+  const isOut = liveAction === 'checked_out' || Boolean(item.check_out_time);
+  const statusTextVal = isOut ? 'Checked Out' : (item.status || 'Present');
+  const statusCls = isOut ? 'checkout' : (statusTextVal === 'Late' ? 'late' : 'present');
+  const confText = item.confidence != null ? `${Math.round(item.confidence)}%` : (item.confidence_pct != null ? `${Math.round(item.confidence_pct)}%` : '');
+  const ts = isOut ? (item.check_out_time || item.timestamp) : item.timestamp;
+  const codeHtml = item.member_code ? `<span class="pill">${escapeHtml(item.member_code)}</span>` : '';
+  const confHtml = confText ? `<span class="pill">${confText}</span>` : '';
+  const liveHtml = item.liveness_verified
+    ? '<span class="pill liveness">Liveness OK</span>'
+    : '<span class="pill">Kiosk</span>';
+  const durHtml = isOut && item.duration_minutes != null
+    ? `<span class="pill">${item.duration_minutes}m stay</span>`
+    : '';
+
+  card.innerHTML = `
+    <div class="event-top">
+      <span class="event-name">${escapeHtml(item.name)}</span>
+      <span class="event-time">${formatTime(ts)}</span>
+    </div>
+    <div class="event-badges">
+      <span class="pill ${statusCls}">${escapeHtml(statusTextVal)}</span>
+      ${codeHtml}
+      ${confHtml}
+      ${liveHtml}
+      ${durHtml}
+    </div>
+  `;
+  return card;
+}
+
+async function loadInitialFeed() {
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  try {
+    const res = await fetch(`/api/attendance?date=${today}`);
+    const rows = await res.json();
+    feedCountEl.textContent = `${rows.length} today`;
+    if (rows.length === 0) {
+      feedRows.innerHTML = '<div class="empty-feed">Waiting for verified arrivals&hellip;</div>';
+      return;
+    }
+    feedRows.innerHTML = '';
+    rows.slice(0, 25).forEach(r => feedRows.appendChild(buildEventCard(r, r.check_out_time ? 'checked_out' : 'checked_in')));
+  } catch {}
+}
+
+function prependLiveEvent(face) {
+  const empty = feedRows.querySelector('.empty-feed');
+  if (empty) feedRows.innerHTML = '';
+  const card = buildEventCard({
+    name: face.name,
+    member_code: face.member_code,
+    status: face.status,
+    confidence_pct: face.confidence_pct,
+    liveness_verified: face.liveness_verified,
+    timestamp: face.check_out_time || face.check_in_time,
+    check_out_time: face.check_out_time,
+    duration_minutes: face.duration_minutes
+  }, face.action);
+  feedRows.prepend(card);
+  const countMatch = parseInt(feedCountEl.textContent, 10) || 0;
+  if (face.action === 'checked_in') {
+    feedCountEl.textContent = `${countMatch + 1} today`;
+  }
+}
+
+// ---- Canvas Biometric HUD ----
+function resizeHudCanvas() {
+  const rect = stage.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  hudCanvas.width = Math.max(1, Math.round(rect.width * dpr));
+  hudCanvas.height = Math.max(1, Math.round(rect.height * dpr));
+}
+new ResizeObserver(resizeHudCanvas).observe(stage);
+
+function drawCornerBrackets(ctx, x, y, w, h, color, len = 18) {
+  const bLen = Math.min(len, w * 0.28, h * 0.28);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+
+  ctx.beginPath();
+  // Top-left
+  ctx.moveTo(x, y + bLen); ctx.lineTo(x, y); ctx.lineTo(x + bLen, y);
+  // Top-right
+  ctx.moveTo(x + w - bLen, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + bLen);
+  // Bottom-right
+  ctx.moveTo(x + w, y + h - bLen); ctx.lineTo(x + w, y + h); ctx.lineTo(x + w - bLen, y + h);
+  // Bottom-left
+  ctx.moveTo(x + bLen, y + h); ctx.lineTo(x, y + h); ctx.lineTo(x, y + h - bLen);
+  ctx.stroke();
+}
+
+function facePaletteAndLabel(face) {
+  const conf = face.confidence_pct != null ? `${Math.round(face.confidence_pct)}%` : '';
+  switch (face.state) {
+    case 'checked_in':
+      return {
+        color: '#10B981',
+        fill: 'rgba(16, 185, 129, 0.08)',
+        label: `${face.name} · ${conf} · Checked In (${face.status || 'Present'})`,
+      };
+    case 'already_checked_in':
+      return {
+        color: '#10B981',
+        fill: 'rgba(16, 185, 129, 0.06)',
+        label: `${face.name} · ${conf} · Checked In (${face.cooldown_remaining || 0}s)`,
+      };
+    case 'checked_out':
+    case 'already_checked_out':
+      return {
+        color: '#38BDF8',
+        fill: 'rgba(56, 189, 248, 0.08)',
+        label: `${face.name} · ${conf} · Checked Out`,
+      };
+    case 'blink_required':
+      return {
+        color: '#F59E0B',
+        fill: 'rgba(245, 158, 11, 0.08)',
+        label: `${face.name} · ${conf} · ${face.is_static ? 'Static! Blink to verify' : 'Blink to verify'}`,
+      };
+    case 'pending':
+      return {
+        color: '#F59E0B',
+        fill: 'rgba(245, 158, 11, 0.06)',
+        label: `Confirming ${face.name} (${face.confirm_count}/${face.confirm_needed})`,
+      };
+    case 'uncertain':
+      return {
+        color: '#F59E0B',
+        fill: 'rgba(245, 158, 11, 0.08)',
+        label: `Too close: ${(face.candidates || []).join(' / ')}`,
+      };
+    default:
+      return {
+        color: '#EF4444',
+        fill: 'rgba(239, 68, 68, 0.08)',
+        label: 'Unknown',
+      };
+  }
+}
+
+function renderHudOverlay(faces, frameW, frameH) {
+  const ctx = hudCanvas.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  const cw = hudCanvas.width / dpr;
+  const ch = hudCanvas.height / dpr;
+
+  ctx.save();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, cw, ch);
+
+  if (!faces || faces.length === 0 || !frameW || !frameH) {
+    ctx.restore();
+    return;
+  }
+
+  // Match CSS object-fit: cover mapping
+  const scale = Math.max(cw / frameW, ch / frameH);
+  const offsetX = (cw - frameW * scale) / 2;
+  const offsetY = (ch - frameH * scale) / 2;
+
+  faces.forEach(face => {
+    const [x1, y1, x2, y2] = face.bbox;
+    const dx = x1 * scale + offsetX;
+    const dy = y1 * scale + offsetY;
+    const dw = (x2 - x1) * scale;
+    const dh = (y2 - y1) * scale;
+    const { color, fill, label } = facePaletteAndLabel(face);
+
+    ctx.fillStyle = fill;
+    ctx.fillRect(dx, dy, dw, dh);
+    drawCornerBrackets(ctx, dx, dy, dw, dh, color);
+
+    // Label pill above (or below if near top edge)
+    ctx.font = '600 12px "JetBrains Mono", Consolas, monospace';
+    const textW = ctx.measureText(label).width;
+    const pillW = textW + 16;
+    const pillH = 24;
+    const pillX = Math.max(8, Math.min(cw - pillW - 8, dx));
+    const pillY = dy > 34 ? dy - pillH - 6 : dy + dh + 6;
+
+    ctx.fillStyle = 'rgba(9, 13, 22, 0.88)';
+    ctx.beginPath();
+    ctx.roundRect(pillX, pillY, pillW, pillH, 6);
+    ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    ctx.fillStyle = color;
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, pillX + 8, pillY + pillH / 2 + 0.5);
+
+    // Live EAR bar when waiting for blink or showing eye telemetry
+    if (face.ear != null && (face.state === 'blink_required' || face.state === 'pending')) {
+      const barW = Math.min(160, Math.max(100, dw));
+      const barX = Math.max(8, Math.min(cw - barW - 8, dx));
+      const barY = Math.min(ch - 22, dy + dh + (dy <= 34 ? 36 : 8));
+      const earNorm = Math.max(0, Math.min(1, face.ear / 0.36));
+      const threshNorm = 0.21 / 0.36;
+
+      ctx.fillStyle = 'rgba(9, 13, 22, 0.85)';
+      ctx.beginPath();
+      ctx.roundRect(barX, barY, barW, 14, 4);
+      ctx.fill();
+
+      ctx.fillStyle = face.ear < 0.21 ? '#10B981' : '#F59E0B';
+      ctx.beginPath();
+      ctx.roundRect(barX + 2, barY + 2, Math.max(4, (barW - 4) * earNorm), 10, 3);
+      ctx.fill();
+
+      // Blink threshold marker line at EAR=0.21
+      const tx = barX + 2 + (barW - 4) * threshNorm;
+      ctx.strokeStyle = '#F8FAFC';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(tx, barY + 1);
+      ctx.lineTo(tx, barY + 13);
+      ctx.stroke();
+    }
+  });
+
+  ctx.restore();
+}
+
+// ---- Timer & Camera ----
 function formatTimer(s) {
   const m = Math.floor(s / 60).toString().padStart(2, '0');
   const sec = (s % 60).toString().padStart(2, '0');
@@ -305,19 +799,6 @@ function formatTimer(s) {
 function updateTimerDisplay() {
   timerEl.textContent = formatTimer(secondsLeft);
   timerEl.classList.toggle('low', secondsLeft <= 30);
-}
-
-function addFeedRow(name) {
-  if (!loggedAny) {
-    feedRows.innerHTML = '';
-    loggedAny = true;
-  }
-  const row = document.createElement('div');
-  row.className = 'feed-row';
-  const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-  row.innerHTML = `<span class="name"></span><span class="time">${time}</span>`;
-  row.querySelector('.name').textContent = name;
-  feedRows.prepend(row);
 }
 
 function describeCameraError(err) {
@@ -337,83 +818,145 @@ function describeCameraError(err) {
 }
 
 async function startCamera() {
-  clearInterval(captureTimer);
+  clearTimeout(loopTimer);
   retryBtn.style.display = 'none';
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false });
     video.srcObject = stream;
-    statusText.textContent = 'Camera live — scanning every ' + (CAPTURE_INTERVAL_MS / 1000) + 's';
-    overlay.textContent = 'Looking for a face…';
-    overlay.className = 'overlay-label';
-    captureTimer = setInterval(captureAndSend, CAPTURE_INTERVAL_MS);
+    resizeHudCanvas();
+    statusText.textContent = 'Camera live — real-time multi-face recognition active';
+    hudBanner.textContent = 'Scanning for faces…';
+    hudBanner.className = 'hud-pill';
+    scheduleNextFrame(120);
   } catch (err) {
     statusText.textContent = describeCameraError(err);
-    overlay.textContent = 'Camera unavailable';
-    overlay.className = 'overlay-label unknown';
+    hudBanner.textContent = 'Camera unavailable';
+    hudBanner.className = 'hud-pill danger';
     retryBtn.style.display = 'inline-flex';
   }
 }
 
+function scheduleNextFrame(delayMs) {
+  if (ended) return;
+  clearTimeout(loopTimer);
+  loopTimer = setTimeout(captureAndSend, delayMs);
+}
+
+function updateFpsCounter() {
+  const now = performance.now();
+  fpsTimestamps.push(now);
+  while (fpsTimestamps.length > 0 && now - fpsTimestamps[0] > 3000) {
+    fpsTimestamps.shift();
+  }
+  if (fpsTimestamps.length >= 2) {
+    const span = (fpsTimestamps[fpsTimestamps.length - 1] - fpsTimestamps[0]) / 1000;
+    const fps = (fpsTimestamps.length - 1) / Math.max(span, 0.001);
+    fpsVal.textContent = fps.toFixed(1);
+  }
+}
+
 function captureAndSend() {
-  if (ended || inFlight || !video.videoWidth) return;
+  if (ended || inFlight) return;
+  if (!video.videoWidth) {
+    scheduleNextFrame(180);
+    return;
+  }
   inFlight = true;
 
-  canvas.width = video.videoWidth;
-  canvas.height = video.videoHeight;
-  const ctx = canvas.getContext('2d');
+  captureCanvas.width = video.videoWidth;
+  captureCanvas.height = video.videoHeight;
+  const ctx = captureCanvas.getContext('2d');
   ctx.save();
-  ctx.translate(canvas.width, 0);
+  ctx.translate(captureCanvas.width, 0);
   ctx.scale(-1, 1);
-  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+  ctx.drawImage(video, 0, 0, captureCanvas.width, captureCanvas.height);
   ctx.restore();
-  const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+  const dataUrl = captureCanvas.toDataURL('image/jpeg', 0.8);
 
   fetch('/api/recognize/frame', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ image: dataUrl })
+    body: JSON.stringify({ image: dataUrl, session_id: SESSION_ID })
   })
     .then(res => res.json())
     .then(data => {
       if (ended) return;
-      if (!data.face_detected) {
-        overlay.textContent = data.message || 'Looking for a face…';
-        overlay.className = 'overlay-label';
-        statusText.textContent = 'Camera live — scanning every ' + (CAPTURE_INTERVAL_MS / 1000) + 's';
+      updateFpsCounter();
+      latencyVal.textContent = data.latency_ms != null ? `${data.latency_ms} ms` : '— ms';
+
+      const faces = data.faces || [];
+      latestFaces = faces;
+      latestFrameW = data.frame_width || video.videoWidth;
+      latestFrameH = data.frame_height || video.videoHeight;
+      facesVal.textContent = String(faces.length);
+      renderHudOverlay(latestFaces, latestFrameW, latestFrameH);
+
+      if (!data.face_detected || faces.length === 0) {
+        earVal.textContent = '—';
+        hudBanner.textContent = data.message || 'Scanning for faces…';
+        hudBanner.className = 'hud-pill';
         return;
       }
-      let debug = '';
-      if (data.distance !== undefined) debug += ` · distance ${data.distance}`;
-      if (data.margin !== undefined) debug += ` · margin ${data.margin} (need ${data.margin_needed})`;
-      statusText.textContent = 'Camera live — scanning every ' + (CAPTURE_INTERVAL_MS / 1000) + 's' + debug;
 
-      if (data.matched) {
-        overlay.textContent = `${data.name} · ${data.distance}` + (data.logged ? '  [logged]' : '');
-        overlay.className = 'overlay-label matched';
-        if (data.logged) addFeedRow(data.name);
-      } else if (data.uncertain) {
-        overlay.textContent = `Too close to call: ${data.candidates.join(' or ')} — hold still`;
-        overlay.className = 'overlay-label uncertain';
-      } else if (data.pending) {
-        overlay.textContent = `Confirming ${data.name}… (${data.confirm_count}/${data.confirm_needed})`;
-        overlay.className = 'overlay-label';
+      const primary = faces[0];
+      earVal.textContent = primary.ear != null ? primary.ear.toFixed(2) : '—';
+
+      let anyCheckedIn = false;
+      let anyCheckedOut = false;
+      let anyStaticOrUnknown = false;
+      let anyBlinkPrompt = false;
+
+      faces.forEach(f => {
+        if (f.logged && f.action === 'checked_in') {
+          anyCheckedIn = true;
+          prependLiveEvent(f);
+        } else if (f.logged && f.action === 'checked_out') {
+          anyCheckedOut = true;
+          prependLiveEvent(f);
+        }
+        if (f.state === 'blink_required') anyBlinkPrompt = true;
+        if (f.state === 'unknown' || f.is_static) anyStaticOrUnknown = true;
+      });
+
+      if (anyCheckedOut) playCheckOutChime();
+      else if (anyCheckedIn) playCheckInChime();
+      else if (anyStaticOrUnknown && !anyBlinkPrompt) playWarningTone();
+      else if (primary.is_static) playWarningTone();
+
+      if (primary.is_static) {
+        hudBanner.textContent = 'Static image detected — Blink to verify liveness';
+        hudBanner.className = 'hud-pill danger';
+      } else if (anyBlinkPrompt) {
+        hudBanner.textContent = 'Blink naturally to complete verification';
+        hudBanner.className = 'hud-pill warn';
+      } else if (primary.state === 'checked_in' || primary.state === 'already_checked_in') {
+        hudBanner.textContent = `${primary.name} · Checked In (${primary.status || 'Present'})`;
+        hudBanner.className = 'hud-pill ok';
+      } else if (primary.state === 'checked_out' || primary.state === 'already_checked_out') {
+        hudBanner.textContent = `${primary.name} · Checked Out`;
+        hudBanner.className = 'hud-pill ok';
+      } else if (primary.state === 'unknown') {
+        hudBanner.textContent = 'Unknown face detected';
+        hudBanner.className = 'hud-pill danger';
       } else {
-        overlay.textContent = 'Unknown face';
-        overlay.className = 'overlay-label unknown';
+        hudBanner.textContent = `Tracking ${faces.length} face${faces.length === 1 ? '' : 's'}…`;
+        hudBanner.className = 'hud-pill';
       }
     })
     .catch(() => {
-      overlay.textContent = 'Connection issue — retrying…';
+      hudBanner.textContent = 'Connection issue — retrying…';
+      hudBanner.className = 'hud-pill warn';
     })
     .finally(() => {
       inFlight = false;
+      scheduleNextFrame(LOOP_DELAY_MS);
     });
 }
 
 function endSession() {
   if (ended) return;
   ended = true;
-  clearInterval(captureTimer);
+  clearTimeout(loopTimer);
   clearInterval(countdownTimer);
   if (stream) {
     stream.getTracks().forEach(track => track.stop());
@@ -421,18 +964,19 @@ function endSession() {
   window.location.href = '/';
 }
 
-retryBtn.addEventListener('click', startCamera);
+retryBtn.addEventListener('click', () => { ensureAudioContext(); startCamera(); });
 document.getElementById('end-btn').addEventListener('click', endSession);
 
 updateTimerDisplay();
 countdownTimer = setInterval(() => {
   secondsLeft -= 1;
   updateTimerDisplay();
-  if (secondsLeft <= 0) {
-    endSession();
-  }
+  if (secondsLeft <= 0) endSession();
 }, 1000);
 
+pollHealth();
+loadSettings();
+loadInitialFeed();
 startCamera();
 </script>
 </body>

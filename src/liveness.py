@@ -1,0 +1,334 @@
+"""
+Real-time anti-spoofing (liveness detection) for VisionAttend.
+
+Combines MediaPipe FaceLandmarker Eye Aspect Ratio (EAR) blink detection with
+short-window head-pose micro-movement variance checks so static photos or
+screen replays fail verification when strict anti-spoofing is enabled.
+"""
+
+from collections import deque
+from dataclasses import dataclass, field
+import math
+import threading
+import time
+from typing import Optional, Sequence
+
+import numpy as np
+
+from .config import (
+    EAR_BLINK_HIGH,
+    EAR_BLINK_LOW,
+    EAR_BLINK_MAX_FRAMES,
+    EAR_BLINK_MIN_FRAMES,
+    LEFT_EYE_LANDMARKS,
+    LIVENESS_MIN_EAR_STD,
+    LIVENESS_MIN_POSE_STD,
+    LIVENESS_POSE_WINDOW,
+    LIVENESS_VERIFICATION_TTL_SECONDS,
+    RECOGNITION_HISTORY_LEN,
+    RIGHT_EYE_LANDMARKS,
+)
+
+
+def _landmark_xy(landmark, width: int, height: int) -> tuple[float, float]:
+    """Extract pixel (x, y) coordinates from a MediaPipe landmark or tuple."""
+    if hasattr(landmark, "x") and hasattr(landmark, "y"):
+        return float(landmark.x) * width, float(landmark.y) * height
+    return float(landmark[0]) * width, float(landmark[1]) * height
+
+
+def compute_eye_aspect_ratio(points: Sequence[Sequence[float]]) -> float:
+    """
+    Compute the 6-point Eye Aspect Ratio:
+        EAR = (||p2 - p6|| + ||p3 - p5||) / (2.0 * ||p1 - p4||)
+    """
+    if len(points) != 6:
+        raise ValueError(f"Expected 6 eye landmarks, got {len(points)}")
+    pts = np.asarray(points, dtype=np.float64)
+    vertical_1 = float(np.linalg.norm(pts[1] - pts[5]))
+    vertical_2 = float(np.linalg.norm(pts[2] - pts[4]))
+    horizontal = float(np.linalg.norm(pts[0] - pts[3]))
+    if horizontal <= 1e-6:
+        return 0.0
+    return (vertical_1 + vertical_2) / (2.0 * horizontal)
+
+
+def extract_ears_from_landmarks(
+    landmarks,
+    frame_width: int,
+    frame_height: int,
+) -> tuple[float, float, float]:
+    """
+    Compute (avg_ear, left_ear, right_ear) from a 478-point MediaPipe face mesh.
+    """
+    left_pts = [
+        _landmark_xy(landmarks[idx], frame_width, frame_height)
+        for idx in LEFT_EYE_LANDMARKS
+    ]
+    right_pts = [
+        _landmark_xy(landmarks[idx], frame_width, frame_height)
+        for idx in RIGHT_EYE_LANDMARKS
+    ]
+    left_ear = compute_eye_aspect_ratio(left_pts)
+    right_ear = compute_eye_aspect_ratio(right_pts)
+    avg_ear = (left_ear + right_ear) / 2.0
+    return avg_ear, left_ear, right_ear
+
+
+@dataclass
+class LivenessStatus:
+    """Snapshot of a tracked face's liveness and temporal telemetry."""
+
+    track_id: int
+    ear: Optional[float]
+    blink_detected: bool
+    blink_count: int
+    pose_variance: float
+    pose_std: float
+    is_static: bool
+    liveness_verified: bool
+    status: str  # "verified" | "blink_required" | "static_rejected"
+
+
+@dataclass
+class _FaceTrack:
+    track_id: int
+    center: tuple[float, float]
+    last_seen_ts: float
+    ear_history: deque = field(default_factory=lambda: deque(maxlen=16))
+    pose_history: deque = field(default_factory=lambda: deque(maxlen=LIVENESS_POSE_WINDOW))
+    candidate_history: deque = field(default_factory=lambda: deque(maxlen=RECOGNITION_HISTORY_LEN))
+    closed_frames: int = 0
+    transitional_frames: int = 0
+    awaiting_recovery: bool = False
+    blink_count: int = 0
+    last_blink_ts: Optional[float] = None
+    last_person_id: Optional[int] = None
+
+
+class LivenessVerifier:
+    """
+    Maintains per-session rolling EAR blink state, short-window pose variance,
+    and per-track identity confirmation queues across up to 5 concurrent faces.
+    """
+
+    def __init__(
+        self,
+        ear_low: float = EAR_BLINK_LOW,
+        ear_high: float = EAR_BLINK_HIGH,
+        blink_min_frames: int = EAR_BLINK_MIN_FRAMES,
+        blink_max_frames: int = EAR_BLINK_MAX_FRAMES,
+        min_pose_std: float = LIVENESS_MIN_POSE_STD,
+        min_ear_std: float = LIVENESS_MIN_EAR_STD,
+        verification_ttl: float = LIVENESS_VERIFICATION_TTL_SECONDS,
+        track_timeout: float = 4.0,
+    ):
+        self.ear_low = ear_low
+        self.ear_high = ear_high
+        self.blink_min_frames = blink_min_frames
+        self.blink_max_frames = blink_max_frames
+        self.min_pose_std = min_pose_std
+        self.min_ear_std = min_ear_std
+        self.verification_ttl = verification_ttl
+        self.track_timeout = track_timeout
+
+        self._lock = threading.RLock()
+        self._sessions: dict[str, dict[int, _FaceTrack]] = {}
+        self._next_track_id = 1
+
+    def _prune_stale_locked(self, tracks: dict[int, _FaceTrack], now: float) -> None:
+        stale = [
+            tid
+            for tid, tr in tracks.items()
+            if (now - tr.last_seen_ts) > self.track_timeout
+        ]
+        for tid in stale:
+            del tracks[tid]
+
+    def match_or_create_track(
+        self,
+        session_id: str,
+        bbox: tuple[int, int, int, int],
+        frame_diag: float,
+        num_faces: int = 1,
+        now: Optional[float] = None,
+    ) -> int:
+        """
+        Associate a detected bounding box with an active spatial track in `session_id`,
+        or allocate a fresh track ID.
+        """
+        ts = time.monotonic() if now is None else now
+        cx = (bbox[0] + bbox[2]) / 2.0
+        cy = (bbox[1] + bbox[3]) / 2.0
+        max_dist = max(80.0, frame_diag * (0.26 if num_faces == 1 else 0.18))
+
+        with self._lock:
+            tracks = self._sessions.setdefault(session_id, {})
+            self._prune_stale_locked(tracks, ts)
+
+            best_tid = None
+            best_dist = float("inf")
+            for tid, tr in tracks.items():
+                d = math.hypot(cx - tr.center[0], cy - tr.center[1])
+                if d < max_dist and d < best_dist:
+                    best_dist = d
+                    best_tid = tid
+
+            if best_tid is None:
+                best_tid = self._next_track_id
+                self._next_track_id += 1
+                tracks[best_tid] = _FaceTrack(
+                    track_id=best_tid,
+                    center=(cx, cy),
+                    last_seen_ts=ts,
+                )
+            else:
+                tracks[best_tid].center = (cx, cy)
+                tracks[best_tid].last_seen_ts = ts
+
+            return best_tid
+
+    def update(
+        self,
+        session_id: str,
+        track_id: int,
+        ear: Optional[float],
+        yaw: Optional[float] = None,
+        pitch: Optional[float] = None,
+        now: Optional[float] = None,
+    ) -> LivenessStatus:
+        """
+        Update rolling EAR blink state and head-pose variance for `track_id`
+        and return its current `LivenessStatus`.
+        """
+        ts = time.monotonic() if now is None else now
+        with self._lock:
+            tracks = self._sessions.setdefault(session_id, {})
+            tr = tracks.get(track_id)
+            if tr is None:
+                tr = _FaceTrack(track_id=track_id, center=(0.0, 0.0), last_seen_ts=ts)
+                tracks[track_id] = tr
+            tr.last_seen_ts = ts
+
+            blink_just_detected = False
+            if ear is not None:
+                tr.ear_history.append(float(ear))
+                if ear < self.ear_low:
+                    tr.closed_frames += 1
+                    tr.transitional_frames = 0
+                    tr.awaiting_recovery = (
+                        self.blink_min_frames <= tr.closed_frames <= self.blink_max_frames
+                    )
+                else:
+                    if tr.awaiting_recovery and ear > self.ear_high:
+                        blink_just_detected = True
+                        tr.blink_count += 1
+                        tr.last_blink_ts = ts
+                        tr.closed_frames = 0
+                        tr.transitional_frames = 0
+                        tr.awaiting_recovery = False
+                    elif tr.awaiting_recovery and ear >= self.ear_low:
+                        tr.transitional_frames += 1
+                        if tr.transitional_frames > 1:
+                            tr.closed_frames = 0
+                            tr.transitional_frames = 0
+                            tr.awaiting_recovery = False
+                    else:
+                        tr.closed_frames = 0
+                        tr.transitional_frames = 0
+                        tr.awaiting_recovery = False
+
+            if yaw is not None and pitch is not None:
+                tr.pose_history.append((float(yaw), float(pitch)))
+
+            pose_variance = 0.0
+            pose_std = 0.0
+            if len(tr.pose_history) >= 2:
+                arr = np.asarray(tr.pose_history, dtype=np.float64)
+                var_yaw = float(np.var(arr[:, 0]))
+                var_pitch = float(np.var(arr[:, 1]))
+                pose_variance = var_yaw + var_pitch
+                pose_std = math.sqrt(pose_variance)
+
+            ear_std = 0.0
+            if len(tr.ear_history) >= 2:
+                ear_window = list(tr.ear_history)[-LIVENESS_POSE_WINDOW:]
+                ear_std = float(np.std(np.asarray(ear_window, dtype=np.float64)))
+
+            # Flag flat zero-variance static frames (e.g. still photo / frozen replay)
+            is_static = (
+                len(tr.pose_history) >= 6
+                and pose_std < self.min_pose_std
+                and ear_std < self.min_ear_std
+                and not blink_just_detected
+            )
+            if is_static:
+                tr.last_blink_ts = None
+
+            blink_fresh = (
+                tr.last_blink_ts is not None
+                and (ts - tr.last_blink_ts) <= self.verification_ttl
+                and not is_static
+            )
+
+            if blink_fresh:
+                status = "verified"
+            elif is_static:
+                status = "blink_required"
+            else:
+                status = "blink_required"
+
+            return LivenessStatus(
+                track_id=track_id,
+                ear=round(float(ear), 3) if ear is not None else None,
+                blink_detected=blink_just_detected,
+                blink_count=tr.blink_count,
+                pose_variance=round(pose_variance, 4),
+                pose_std=round(pose_std, 4),
+                is_static=is_static,
+                liveness_verified=blink_fresh,
+                status=status,
+            )
+
+    def push_candidate(
+        self,
+        session_id: str,
+        track_id: int,
+        person_id: Optional[int],
+        name: Optional[str],
+    ) -> int:
+        """
+        Record a recognition candidate vote on `track_id` and return the count of
+        matching votes in the rolling confirmation window. Resets blink verification
+        if the recognized person on this track changes to avoid cross-person carryover.
+        """
+        with self._lock:
+            tracks = self._sessions.get(session_id, {})
+            tr = tracks.get(track_id)
+            if tr is None:
+                return 0
+            if person_id is None:
+                tr.candidate_history.clear()
+                tr.last_person_id = None
+                return 0
+            if tr.last_person_id is not None and tr.last_person_id != person_id:
+                tr.candidate_history.clear()
+                tr.last_blink_ts = None
+            tr.last_person_id = person_id
+            tr.candidate_history.append(name)
+            return tr.candidate_history.count(name)
+
+    def consume_blink(self, session_id: str, track_id: int) -> None:
+        """Clear the active blink verification token for `track_id`."""
+        with self._lock:
+            tr = self._sessions.get(session_id, {}).get(track_id)
+            if tr is not None:
+                tr.last_blink_ts = None
+
+    def clear_session(self, session_id: Optional[str] = None) -> None:
+        """Clear all tracks for `session_id`, or all sessions when omitted."""
+        with self._lock:
+            if session_id is None:
+                self._sessions.clear()
+            else:
+                self._sessions.pop(session_id, None)

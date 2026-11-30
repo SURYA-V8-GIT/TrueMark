@@ -36,6 +36,35 @@ DEDUPE_MINUTES = 5
 MARGIN_RATIO = 0.15
 RECOGNITION_HISTORY_LEN = 6
 RECOGNITION_CONFIRM_COUNT = 4
+MAX_FACES_PER_FRAME = 5
+
+# Liveness / Anti-Spoofing (EAR blink + micro-movement variance)
+LEFT_EYE_LANDMARKS = (33, 160, 158, 133, 153, 144)
+RIGHT_EYE_LANDMARKS = (362, 385, 387, 263, 373, 380)
+EAR_BLINK_LOW = 0.21
+EAR_BLINK_HIGH = 0.25
+EAR_BLINK_MIN_FRAMES = 1
+EAR_BLINK_MAX_FRAMES = 4
+LIVENESS_POSE_WINDOW = 8
+LIVENESS_MIN_POSE_STD = 0.15
+LIVENESS_MIN_EAR_STD = 0.004
+LIVENESS_VERIFICATION_TTL_SECONDS = 12.0
+
+# Enrollment quality gate thresholds (OpenCV)
+QUALITY_MIN_SHARPNESS = 60.0
+QUALITY_MIN_BRIGHTNESS = 45.0
+QUALITY_MAX_BRIGHTNESS = 225.0
+QUALITY_MIN_FACE_RATIO = 0.12
+QUALITY_MIN_FACE_PX = 64
+
+# Default persisted application settings
+DEFAULT_SETTINGS = {
+    "work_start_time": "09:30",
+    "late_grace_minutes": 15,
+    "checkout_cooldown_seconds": 60,
+    "recognition_threshold": 0.68,
+    "liveness_required": True,
+}
 
 # OpenCV CLI capture settings
 CAPTURE_WIDTH = 640
@@ -43,7 +72,20 @@ CAPTURE_HEIGHT = 480
 RECOGNITION_EVERY_N_FRAMES = 3
 HOLD_FRAMES_REQUIRED = 8
 
-CSV_HEADERS = ["Person Name", "Date", "Time", "Timestamp"]
+CSV_HEADERS = [
+    "Person Name",
+    "Member Code",
+    "Department",
+    "Date",
+    "Check-In Time",
+    "Check-Out Time",
+    "Duration (min)",
+    "Status",
+    "Confidence (%)",
+    "Method",
+    "Liveness Verified",
+    "Timestamp",
+]
 
 
 def ensure_directories() -> None:

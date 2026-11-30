@@ -2,8 +2,8 @@
 Guided OpenCV webcam enrollment and image-file enrollment for VisionAttend.
 
 Walks a member through a five-pose capture sequence (straight, left, right,
-chin up, chin down), verifying head orientation before computing and storing
-each ArcFace embedding.
+chin up, chin down), verifying head orientation and OpenCV image quality before
+computing and storing each ArcFace embedding.
 """
 
 import sys
@@ -15,7 +15,7 @@ import cv2
 from . import database as db
 from .camera import CameraUnavailableError, open_camera
 from .config import APP_NAME, HOLD_FRAMES_REQUIRED
-from .face_detector import FaceDetector, HeadPoseEstimator
+from .face_detector import FaceDetector, HeadPoseEstimator, assess_frame_quality
 from .face_embedder import get_embedding
 from .model_loader import download_models, models_ready
 
@@ -30,7 +30,12 @@ POSE_SEQUENCE = [
 WINDOW_TITLE = f"{APP_NAME} - Guided Enrollment"
 
 
-def enroll_webcam(name: str, camera_index: int = 0) -> bool:
+def enroll_webcam(
+    name: str,
+    camera_index: int = 0,
+    member_code: str = "",
+    department: str = "",
+) -> bool:
     """Run interactive webcam enrollment for `name`."""
     name = name.strip()
     if not name:
@@ -47,7 +52,7 @@ def enroll_webcam(name: str, camera_index: int = 0) -> bool:
         print(f"\n[{APP_NAME}] {exc}")
         return False
 
-    person_id = db.add_person(name)
+    person_id = db.add_person(name, member_code=member_code, department=department)
     detector = FaceDetector()
     pose_estimator = HeadPoseEstimator()
 
@@ -95,19 +100,38 @@ def enroll_webcam(name: str, camera_index: int = 0) -> bool:
                 (241, 245, 249),
                 2,
             )
-            cv2.imshow(WINDOW_TITLE, display)
 
             if hold_count >= HOLD_FRAMES_REQUIRED:
-                crop, _bbox = detector.detect_and_crop(frame)
-                if crop is not None and crop.size > 0:
-                    embedding = get_embedding(crop)
-                    db.add_embedding(person_id, embedding, pose_label=pose_label)
-                    captured += 1
-                    print(f"  Captured pose '{pose_label}' ({captured}/{len(POSE_SEQUENCE)})")
-                    pose_index += 1
-                    hold_count = 0
-                    time.sleep(0.6)
+                faces = detector.detect_all(frame, max_faces=1)
+                if faces:
+                    face = faces[0]
+                    quality = assess_frame_quality(
+                        frame, face["crop"], raw_bbox=face["raw_bbox"], pose=pose
+                    )
+                    if quality["passed"]:
+                        embedding = get_embedding(face["crop"])
+                        db.add_embedding(person_id, embedding, pose_label=pose_label)
+                        captured += 1
+                        print(
+                            f"  Captured pose '{pose_label}' ({captured}/{len(POSE_SEQUENCE)}) "
+                            f"[sharpness={quality['sharpness']}, light={quality['brightness']}]"
+                        )
+                        pose_index += 1
+                        hold_count = 0
+                        time.sleep(0.6)
+                    else:
+                        hold_count = 0
+                        cv2.putText(
+                            display,
+                            quality["hints"][0],
+                            (20, 145),
+                            cv2.FONT_HERSHEY_SIMPLEX,
+                            0.6,
+                            (0, 0, 255),
+                            2,
+                        )
 
+            cv2.imshow(WINDOW_TITLE, display)
             if cv2.waitKey(1) & 0xFF == ord("q"):
                 print("Enrollment aborted by user.")
                 break
@@ -125,7 +149,13 @@ def enroll_webcam(name: str, camera_index: int = 0) -> bool:
     return False
 
 
-def enroll_image(name: str, image_path: Path, pose_label: str = "straight") -> bool:
+def enroll_image(
+    name: str,
+    image_path: Path,
+    pose_label: str = "straight",
+    member_code: str = "",
+    department: str = "",
+) -> bool:
     """Enroll a single face image from disk into VisionAttend."""
     name = name.strip()
     if not name:
@@ -147,16 +177,21 @@ def enroll_image(name: str, image_path: Path, pose_label: str = "straight") -> b
 
     detector = FaceDetector()
     try:
-        crop, _bbox = detector.detect_and_crop(frame)
+        faces = detector.detect_all(frame, max_faces=1)
     finally:
         detector.close()
 
-    if crop is None or crop.size == 0:
+    if not faces:
         print(f"Error: No face detected in {image_path}")
         return False
 
-    person_id = db.add_person(name)
-    embedding = get_embedding(crop)
+    face = faces[0]
+    quality = assess_frame_quality(frame, face["crop"], raw_bbox=face["raw_bbox"])
+    if not quality["passed"]:
+        print(f"[{APP_NAME}] Quality note for {image_path.name}: {'; '.join(quality['hints'])}")
+
+    person_id = db.add_person(name, member_code=member_code, department=department)
+    embedding = get_embedding(face["crop"])
     db.add_embedding(person_id, embedding, pose_label=pose_label)
     print(f"[{APP_NAME}] Enrolled '{name}' from {image_path.name} (pose='{pose_label}').")
     return True
