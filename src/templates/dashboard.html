@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{ app_name }} · Attendance Dashboard</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230F172A'/%3E%3Cpath d='M8 12V9a1 1 0 0 1 1-1h3M20 8h3a1 1 0 0 1 1 1v3M24 20v3a1 1 0 0 1-1 1h-3M12 24H9a1 1 0 0 1-1-1v-3' stroke='%2338BDF8' stroke-width='2.2' stroke-linecap='round' fill='none'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%2310B981'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #090D16;
+    --bg-accent: radial-gradient(circle at 15% 0%, rgba(56, 189, 248, 0.12), transparent 42%),
+                 radial-gradient(circle at 85% 10%, rgba(16, 185, 129, 0.09), transparent 38%);
+    --surface: #111827;
+    --surface-2: #161F31;
+    --border: rgba(148, 163, 184, 0.16);
+    --border-hover: rgba(56, 189, 248, 0.45);
+    --text: #F1F5F9;
+    --text-muted: #94A3B8;
+    --cyan: #38BDF8;
+    --cyan-soft: rgba(56, 189, 248, 0.14);
+    --emerald: #10B981;
+    --emerald-soft: rgba(16, 185, 129, 0.14);
+    --amber: #F59E0B;
+    --danger: #EF4444;
+    --radius: 14px;
+    --shadow: 0 18px 40px -24px rgba(0, 0, 0, 0.8);
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--bg);
+    background-image: var(--bg-accent);
+    color: var(--text);
+    font-family: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    padding: 28px 24px 64px;
+  }
+
+  .wrap { max-width: 1120px; margin: 0 auto; }
+
+  /* Navigation */
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding: 14px 18px;
+    margin-bottom: 28px;
+    background: rgba(17, 24, 39, 0.85);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    backdrop-filter: blur(12px);
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    text-decoration: none;
+    color: var(--text);
+  }
+  .brand-mark {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(16, 185, 129, 0.2));
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+  .brand-title { font-weight: 700; font-size: 17px; letter-spacing: -0.02em; display: block; }
+  .brand-sub { font-size: 11px; color: var(--text-muted); display: block; }
+
+  nav.topnav {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  nav.topnav a {
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+    color: var(--text-muted);
+    padding: 8px 15px;
+    border-radius: 9px;
+    border: 1px solid transparent;
+    transition: all 0.18s ease;
+  }
+  nav.topnav a:hover:not(.active) {
+    color: var(--text);
+    background: rgba(255, 255, 255, 0.04);
+    border-color: var(--border);
+  }
+  nav.topnav a.active {
+    color: #090D16;
+    background: var(--cyan);
+    border-color: var(--cyan);
+  }
+
+  /* Header */
+  header.page-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 24px;
+  }
+  .eyebrow {
+    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-size: 11px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--cyan);
+    margin-bottom: 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .pulse-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--emerald);
+    box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.2);
+  }
+  h1 {
+    margin: 0;
+    font-size: 30px;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+  }
+  .header-actions {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+  }
+  .btn {
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    border-radius: 9px;
+    padding: 9px 15px;
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    transition: all 0.18s ease;
+  }
+  .btn:hover { border-color: var(--border-hover); background: var(--surface-2); }
+  .btn-primary {
+    background: var(--emerald);
+    border-color: var(--emerald);
+    color: #052E16;
+  }
+  .btn-primary:hover { filter: brightness(1.06); background: var(--emerald); border-color: var(--emerald); }
+
+  /* KPI cards */
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px 22px;
+    box-shadow: var(--shadow);
+  }
+  .stat-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+  }
+  .stat-label {
+    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+  .stat-badge {
+    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-size: 11px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: var(--cyan-soft);
+    color: var(--cyan);
+  }
+  .stat-badge.green { background: var(--emerald-soft); color: var(--emerald); }
+  .stat-value {
+    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-size: 34px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+  }
+  .stat-value.time-val { font-size: 26px; padding-top: 6px; }
+
+  /* Main layout */
+  .main-grid {
+    display: grid;
+    grid-template-columns: 1.35fr 1fr;
+    gap: 18px;
+    align-items: start;
+  }
+  @media (max-width: 820px) {
+    .main-grid { grid-template-columns: 1fr; }
+    .stats { grid-template-columns: 1fr; }
+  }
+
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    box-shadow: var(--shadow);
+  }
+  .panel-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+  .panel h2 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+  .panel-controls {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .date-input, .search-input {
+    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-size: 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 10px;
+    background: var(--bg);
+    color: var(--text);
+    outline: none;
+  }
+  .date-input:focus, .search-input:focus { border-color: var(--cyan); }
+  .search-input {
+    font-family: inherit;
+    width: 170px;
+  }
+
+  .list-scroll { max-height: 460px; overflow-y: auto; }
+
+  .log-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 6px;
+    border-top: 1px solid var(--border);
+    animation: fadeSlide 0.25s ease-out;
+  }
+  @keyframes fadeSlide {
+    from { opacity: 0; transform: translateY(-4px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  .person-cell {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .avatar {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    color: var(--cyan);
+    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-size: 12px;
+    font-weight: 600;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+  .log-row .name {
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .log-row .time {
+    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-size: 12px;
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+
+  .roster-row {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 10px;
+    padding: 11px 6px;
+    border-top: 1px solid var(--border);
+  }
+  .status-pill {
+    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.12);
+    color: var(--text-muted);
+  }
+  .status-pill.present {
+    background: var(--emerald-soft);
+    color: var(--emerald);
+  }
+  .roster-row .name { font-size: 14px; font-weight: 600; }
+  .roster-row .meta {
+    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-size: 11px;
+    color: var(--text-muted);
+    text-align: right;
+  }
+
+  .empty-state {
+    padding: 28px 8px;
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 13px;
+    border-top: 1px solid var(--border);
+  }
+
+  footer.footer {
+    margin-top: 32px;
+    text-align: center;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <a href="/" class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+          <path d="M4 9V6a2 2 0 0 1 2-2h3M15 4h3a2 2 0 0 1 2 2v3M20 15v3a2 2 0 0 1-2 2h-3M9 20H6a2 2 0 0 1-2-2v-3" stroke="#38BDF8" stroke-width="2" stroke-linecap="round"/>
+          <circle cx="12" cy="12" r="3.2" fill="#10B981"/>
+        </svg>
+      </span>
+      <span>
+        <span class="brand-title">{{ app_name }}</span>
+        <span class="brand-sub">{{ app_tagline }}</span>
+      </span>
+    </a>
+    <nav class="topnav">
+      <a href="/" class="active">Dashboard</a>
+      <a href="/recognize">Live Recognition</a>
+      <a href="/enroll">Enroll &amp; Manage</a>
+    </nav>
+  </div>
+
+  <header class="page-header">
+    <div>
+      <span class="eyebrow"><span class="pulse-dot"></span> Real-time biometric telemetry</span>
+      <h1>Attendance Dashboard</h1>
+    </div>
+    <div class="header-actions">
+      <button type="button" class="btn" id="export-csv-btn">Export CSV</button>
+      <a href="/recognize" class="btn btn-primary">Start Recognition</a>
+    </div>
+  </header>
+
+  <section class="stats">
+    <div class="stat-card">
+      <div class="stat-top">
+        <span class="stat-label">Present Today</span>
+        <span class="stat-badge green">LIVE</span>
+      </div>
+      <div class="stat-value" id="stat-present">0</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-top">
+        <span class="stat-label">Enrolled Members</span>
+        <span class="stat-badge">ROSTER</span>
+      </div>
+      <div class="stat-value" id="stat-enrolled">0</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-top">
+        <span class="stat-label">Last Scan</span>
+        <span class="stat-badge">LOCAL</span>
+      </div>
+      <div class="stat-value time-val" id="last-scan">&mdash;</div>
+    </div>
+  </section>
+
+  <div class="main-grid">
+    <div class="panel">
+      <div class="panel-head">
+        <h2>Arrivals Log</h2>
+        <div class="panel-controls">
+          <input type="date" class="date-input" id="date-picker" aria-label="Filter attendance by date">
+        </div>
+      </div>
+      <div class="list-scroll" id="log-rows"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h2>Enrolled Roster</h2>
+        <input type="search" class="search-input" id="roster-filter" placeholder="Filter members..." aria-label="Filter roster">
+      </div>
+      <div class="list-scroll" id="roster-rows"></div>
+    </div>
+  </div>
+
+  <footer class="footer">
+    {{ app_name }} &middot; {{ app_tagline }} &middot; Built by {{ app_author }}
+  </footer>
+</div>
+
+<script>
+let cachedRoster = [];
+
+function localDateIso() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function initials(name) {
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '?';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+function formatTime(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso.replace(' ', 'T'));
+  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+function timeAgo(iso) {
+  if (!iso) return 'never seen';
+  const then = new Date(iso.replace(' ', 'T'));
+  const diffMin = Math.round((Date.now() - then.getTime()) / 60000);
+  if (diffMin < 1) return 'just now';
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.round(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  return then.toLocaleDateString();
+}
+
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+async function refreshSummary() {
+  const res = await fetch('/api/summary');
+  const data = await res.json();
+  document.getElementById('stat-present').textContent = data.present_today;
+  document.getElementById('stat-enrolled').textContent = data.enrolled;
+  document.getElementById('last-scan').textContent = data.last_scan ? formatTime(data.last_scan) : '—';
+}
+
+async function refreshLog() {
+  const date = document.getElementById('date-picker').value;
+  const res = await fetch(`/api/attendance?date=${encodeURIComponent(date)}`);
+  const rows = await res.json();
+  const container = document.getElementById('log-rows');
+
+  if (rows.length === 0) {
+    container.innerHTML = '<div class="empty-state">No arrivals logged for this date yet.</div>';
+    return;
+  }
+
+  container.innerHTML = rows.map(r => `
+    <div class="log-row">
+      <div class="person-cell">
+        <span class="avatar">${escapeHtml(initials(r.name))}</span>
+        <span class="name">${escapeHtml(r.name)}</span>
+      </div>
+      <span class="time">${formatTime(r.timestamp)}</span>
+    </div>
+  `).join('');
+}
+
+function renderRoster() {
+  const container = document.getElementById('roster-rows');
+  const query = document.getElementById('roster-filter').value.trim().toLowerCase();
+  const filtered = query
+    ? cachedRoster.filter(r => r.name.toLowerCase().includes(query))
+    : cachedRoster;
+
+  if (cachedRoster.length === 0) {
+    container.innerHTML = '<div class="empty-state">No members enrolled yet. Visit Enroll &amp; Manage to register faces.</div>';
+    return;
+  }
+  if (filtered.length === 0) {
+    container.innerHTML = '<div class="empty-state">No matching members found.</div>';
+    return;
+  }
+
+  container.innerHTML = filtered.map(r => `
+    <div class="roster-row">
+      <span class="status-pill ${r.seen_today ? 'present' : ''}">${r.seen_today ? 'Present' : 'Idle'}</span>
+      <span class="name">${escapeHtml(r.name)}</span>
+      <span class="meta">${r.embedding_count} pose${r.embedding_count === 1 ? '' : 's'} &middot; ${timeAgo(r.last_seen)}</span>
+    </div>
+  `).join('');
+}
+
+async function refreshRoster() {
+  const res = await fetch('/api/roster');
+  cachedRoster = await res.json();
+  renderRoster();
+}
+
+function refreshAll() {
+  refreshSummary();
+  refreshLog();
+  refreshRoster();
+}
+
+document.getElementById('date-picker').value = localDateIso();
+document.getElementById('date-picker').addEventListener('change', refreshLog);
+document.getElementById('roster-filter').addEventListener('input', renderRoster);
+document.getElementById('export-csv-btn').addEventListener('click', () => {
+  const date = document.getElementById('date-picker').value || localDateIso();
+  window.location.href = `/api/attendance/export?date=${encodeURIComponent(date)}`;
+});
+
+refreshAll();
+setInterval(refreshAll, 4000);
+</script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+models/
+data/visionattend.db
+data/faces/*
+!data/faces/.gitkeep

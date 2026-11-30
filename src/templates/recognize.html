@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{ app_name }} · Live Recognition</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230F172A'/%3E%3Cpath d='M8 12V9a1 1 0 0 1 1-1h3M20 8h3a1 1 0 0 1 1 1v3M24 20v3a1 1 0 0 1-1 1h-3M12 24H9a1 1 0 0 1-1-1v-3' stroke='%2338BDF8' stroke-width='2.2' stroke-linecap='round' fill='none'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%2310B981'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #090D16;
+    --bg-accent: radial-gradient(circle at 15% 0%, rgba(56, 189, 248, 0.12), transparent 42%),
+                 radial-gradient(circle at 85% 10%, rgba(16, 185, 129, 0.09), transparent 38%);
+    --surface: #111827;
+    --surface-2: #161F31;
+    --border: rgba(148, 163, 184, 0.16);
+    --border-hover: rgba(56, 189, 248, 0.45);
+    --text: #F1F5F9;
+    --text-muted: #94A3B8;
+    --cyan: #38BDF8;
+    --emerald: #10B981;
+    --amber: #F59E0B;
+    --danger: #EF4444;
+    --radius: 14px;
+    --shadow: 0 18px 40px -24px rgba(0, 0, 0, 0.8);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--bg);
+    background-image: var(--bg-accent);
+    color: var(--text);
+    font-family: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    padding: 28px 24px 64px;
+  }
+  .wrap { max-width: 960px; margin: 0 auto; }
+
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding: 14px 18px;
+    margin-bottom: 28px;
+    background: rgba(17, 24, 39, 0.85);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    backdrop-filter: blur(12px);
+  }
+  .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: var(--text); }
+  .brand-mark {
+    width: 36px; height: 36px; border-radius: 10px;
+    background: linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(16, 185, 129, 0.2));
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    display: grid; place-items: center; flex-shrink: 0;
+  }
+  .brand-title { font-weight: 700; font-size: 17px; letter-spacing: -0.02em; display: block; }
+  .brand-sub { font-size: 11px; color: var(--text-muted); display: block; }
+
+  nav.topnav { display: flex; gap: 8px; flex-wrap: wrap; }
+  nav.topnav a {
+    font-size: 13px; font-weight: 600; text-decoration: none;
+    color: var(--text-muted); padding: 8px 15px; border-radius: 9px;
+    border: 1px solid transparent; transition: all 0.18s ease;
+  }
+  nav.topnav a:hover:not(.active) { color: var(--text); background: rgba(255, 255, 255, 0.04); border-color: var(--border); }
+  nav.topnav a.active { color: #090D16; background: var(--cyan); border-color: var(--cyan); }
+
+  header {
+    margin-bottom: 22px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .eyebrow {
+    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-size: 11px; letter-spacing: 0.14em; color: var(--cyan);
+    text-transform: uppercase; display: block; margin-bottom: 6px;
+  }
+  h1 { font-weight: 700; font-size: 30px; margin: 0; letter-spacing: -0.025em; }
+
+  .timer-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 16px;
+    text-align: right;
+  }
+  .timer-label {
+    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-size: 10px;
+    letter-spacing: 0.14em;
+    color: var(--text-muted);
+    text-transform: uppercase;
+  }
+  .timer-value {
+    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-size: 28px;
+    font-weight: 600;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+  }
+  .timer-value.low { color: var(--danger); }
+
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    box-shadow: var(--shadow);
+  }
+
+  .stage {
+    position: relative;
+    border-radius: 12px;
+    overflow: hidden;
+    background: #05080F;
+    border: 1px solid var(--border);
+    aspect-ratio: 4 / 3;
+  }
+  video { width: 100%; height: 100%; object-fit: cover; display: block; transform: scaleX(-1); }
+
+  .overlay-label {
+    position: absolute;
+    left: 16px;
+    bottom: 16px;
+    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-size: 14px;
+    font-weight: 500;
+    padding: 10px 16px;
+    border-radius: 10px;
+    background: rgba(9, 13, 22, 0.84);
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    backdrop-filter: blur(8px);
+    color: var(--text);
+    transition: all 0.2s ease;
+  }
+  .overlay-label.matched {
+    background: rgba(16, 185, 129, 0.9);
+    border-color: rgba(16, 185, 129, 1);
+    color: #052E16;
+    font-weight: 600;
+  }
+  .overlay-label.unknown {
+    background: rgba(239, 68, 68, 0.86);
+    border-color: rgba(239, 68, 68, 1);
+    color: #FFFFFF;
+  }
+  .overlay-label.uncertain {
+    background: rgba(245, 158, 11, 0.88);
+    border-color: rgba(245, 158, 11, 1);
+    color: #1F1300;
+  }
+
+  .status-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-top: 16px;
+    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+  .status-actions { display: flex; gap: 8px; }
+
+  button {
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+    border-radius: 9px;
+    padding: 9px 15px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  button:hover { border-color: var(--border-hover); }
+  button.primary { background: var(--cyan); color: #090D16; border-color: var(--cyan); }
+
+  .feed { margin-top: 20px; }
+  .feed h2 { font-size: 15px; font-weight: 700; margin: 0 0 10px; }
+  .feed-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 11px 6px;
+    border-top: 1px solid var(--border);
+    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-size: 13px;
+  }
+  .feed-row .name { font-family: inherit; font-weight: 600; }
+  .feed-row .time { color: var(--text-muted); font-size: 12px; }
+
+  .permission-note {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin: 12px 0 0;
+  }
+
+  footer.footer {
+    margin-top: 32px;
+    text-align: center;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <a href="/" class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+          <path d="M4 9V6a2 2 0 0 1 2-2h3M15 4h3a2 2 0 0 1 2 2v3M20 15v3a2 2 0 0 1-2 2h-3M9 20H6a2 2 0 0 1-2-2v-3" stroke="#38BDF8" stroke-width="2" stroke-linecap="round"/>
+          <circle cx="12" cy="12" r="3.2" fill="#10B981"/>
+        </svg>
+      </span>
+      <span>
+        <span class="brand-title">{{ app_name }}</span>
+        <span class="brand-sub">{{ app_tagline }}</span>
+      </span>
+    </a>
+    <nav class="topnav">
+      <a href="/">Dashboard</a>
+      <a href="/recognize" class="active">Live Recognition</a>
+      <a href="/enroll">Enroll &amp; Manage</a>
+    </nav>
+  </div>
+
+  <header>
+    <div>
+      <span class="eyebrow">Active Biometric Scanner</span>
+      <h1>Live Recognition</h1>
+    </div>
+    <div class="timer-box">
+      <div class="timer-label">Session Ends In</div>
+      <div class="timer-value" id="timer">10:00</div>
+    </div>
+  </header>
+
+  <div class="panel">
+    <div class="stage">
+      <video id="video" autoplay muted playsinline></video>
+      <div class="overlay-label" id="overlay">Starting camera&hellip;</div>
+    </div>
+    <div class="status-row">
+      <span id="status-text">Waiting for camera permission&hellip;</span>
+      <div class="status-actions">
+        <button type="button" id="retry-cam-btn" style="display:none;">Retry Camera</button>
+        <button type="button" id="end-btn">End Session Now</button>
+      </div>
+    </div>
+    <p class="permission-note">Webcam frames are analyzed locally in memory. The camera automatically shuts down when the 10-minute session ends and returns you to the Dashboard.</p>
+  </div>
+
+  <div class="feed panel">
+    <h2>This Session's Verified Arrivals</h2>
+    <div id="feed-rows">
+      <div class="feed-row"><span class="name" style="color: var(--text-muted);">No arrivals logged yet this session.</span><span class="time"></span></div>
+    </div>
+  </div>
+
+  <footer class="footer">
+    {{ app_name }} &middot; {{ app_tagline }} &middot; Built by {{ app_author }}
+  </footer>
+</div>
+
+<canvas id="canvas" style="display:none;"></canvas>
+
+<script>
+const SESSION_SECONDS = 10 * 60;
+const CAPTURE_INTERVAL_MS = 1500;
+
+let secondsLeft = SESSION_SECONDS;
+let stream = null;
+let captureTimer = null;
+let countdownTimer = null;
+let ended = false;
+let loggedAny = false;
+let inFlight = false;
+
+const video = document.getElementById('video');
+const canvas = document.getElementById('canvas');
+const overlay = document.getElementById('overlay');
+const statusText = document.getElementById('status-text');
+const timerEl = document.getElementById('timer');
+const feedRows = document.getElementById('feed-rows');
+const retryBtn = document.getElementById('retry-cam-btn');
+
+function formatTimer(s) {
+  const m = Math.floor(s / 60).toString().padStart(2, '0');
+  const sec = (s % 60).toString().padStart(2, '0');
+  return `${m}:${sec}`;
+}
+
+function updateTimerDisplay() {
+  timerEl.textContent = formatTimer(secondsLeft);
+  timerEl.classList.toggle('low', secondsLeft <= 30);
+}
+
+function addFeedRow(name) {
+  if (!loggedAny) {
+    feedRows.innerHTML = '';
+    loggedAny = true;
+  }
+  const row = document.createElement('div');
+  row.className = 'feed-row';
+  const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  row.innerHTML = `<span class="name"></span><span class="time">${time}</span>`;
+  row.querySelector('.name').textContent = name;
+  feedRows.prepend(row);
+}
+
+function describeCameraError(err) {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    return 'Browser camera API unavailable. Open via http://127.0.0.1:5000.';
+  }
+  if (err && err.name === 'NotAllowedError') {
+    return 'Camera permission denied — allow webcam access and click Retry Camera.';
+  }
+  if (err && err.name === 'NotFoundError') {
+    return 'No webcam detected — connect a camera and click Retry Camera.';
+  }
+  if (err && err.name === 'NotReadableError') {
+    return 'Webcam is busy in another app — close it and click Retry Camera.';
+  }
+  return 'Camera access was blocked or unavailable.';
+}
+
+async function startCamera() {
+  clearInterval(captureTimer);
+  retryBtn.style.display = 'none';
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false });
+    video.srcObject = stream;
+    statusText.textContent = 'Camera live — scanning every ' + (CAPTURE_INTERVAL_MS / 1000) + 's';
+    overlay.textContent = 'Looking for a face…';
+    overlay.className = 'overlay-label';
+    captureTimer = setInterval(captureAndSend, CAPTURE_INTERVAL_MS);
+  } catch (err) {
+    statusText.textContent = describeCameraError(err);
+    overlay.textContent = 'Camera unavailable';
+    overlay.className = 'overlay-label unknown';
+    retryBtn.style.display = 'inline-flex';
+  }
+}
+
+function captureAndSend() {
+  if (ended || inFlight || !video.videoWidth) return;
+  inFlight = true;
+
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  const ctx = canvas.getContext('2d');
+  ctx.save();
+  ctx.translate(canvas.width, 0);
+  ctx.scale(-1, 1);
+  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+  ctx.restore();
+  const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+
+  fetch('/api/recognize/frame', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ image: dataUrl })
+  })
+    .then(res => res.json())
+    .then(data => {
+      if (ended) return;
+      if (!data.face_detected) {
+        overlay.textContent = data.message || 'Looking for a face…';
+        overlay.className = 'overlay-label';
+        statusText.textContent = 'Camera live — scanning every ' + (CAPTURE_INTERVAL_MS / 1000) + 's';
+        return;
+      }
+      let debug = '';
+      if (data.distance !== undefined) debug += ` · distance ${data.distance}`;
+      if (data.margin !== undefined) debug += ` · margin ${data.margin} (need ${data.margin_needed})`;
+      statusText.textContent = 'Camera live — scanning every ' + (CAPTURE_INTERVAL_MS / 1000) + 's' + debug;
+
+      if (data.matched) {
+        overlay.textContent = `${data.name} · ${data.distance}` + (data.logged ? '  [logged]' : '');
+        overlay.className = 'overlay-label matched';
+        if (data.logged) addFeedRow(data.name);
+      } else if (data.uncertain) {
+        overlay.textContent = `Too close to call: ${data.candidates.join(' or ')} — hold still`;
+        overlay.className = 'overlay-label uncertain';
+      } else if (data.pending) {
+        overlay.textContent = `Confirming ${data.name}… (${data.confirm_count}/${data.confirm_needed})`;
+        overlay.className = 'overlay-label';
+      } else {
+        overlay.textContent = 'Unknown face';
+        overlay.className = 'overlay-label unknown';
+      }
+    })
+    .catch(() => {
+      overlay.textContent = 'Connection issue — retrying…';
+    })
+    .finally(() => {
+      inFlight = false;
+    });
+}
+
+function endSession() {
+  if (ended) return;
+  ended = true;
+  clearInterval(captureTimer);
+  clearInterval(countdownTimer);
+  if (stream) {
+    stream.getTracks().forEach(track => track.stop());
+  }
+  window.location.href = '/';
+}
+
+retryBtn.addEventListener('click', startCamera);
+document.getElementById('end-btn').addEventListener('click', endSession);
+
+updateTimerDisplay();
+countdownTimer = setInterval(() => {
+  secondsLeft -= 1;
+  updateTimerDisplay();
+  if (secondsLeft <= 0) {
+    endSession();
+  }
+}, 1000);
+
+startCamera();
+</script>
+</body>
+</html>

@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{ app_name }} · Enroll &amp; Manage</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230F172A'/%3E%3Cpath d='M8 12V9a1 1 0 0 1 1-1h3M20 8h3a1 1 0 0 1 1 1v3M24 20v3a1 1 0 0 1-1 1h-3M12 24H9a1 1 0 0 1-1-1v-3' stroke='%2338BDF8' stroke-width='2.2' stroke-linecap='round' fill='none'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%2310B981'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #090D16;
+    --bg-accent: radial-gradient(circle at 15% 0%, rgba(56, 189, 248, 0.12), transparent 42%),
+                 radial-gradient(circle at 85% 10%, rgba(16, 185, 129, 0.09), transparent 38%);
+    --surface: #111827;
+    --surface-2: #161F31;
+    --border: rgba(148, 163, 184, 0.16);
+    --border-hover: rgba(56, 189, 248, 0.45);
+    --text: #F1F5F9;
+    --text-muted: #94A3B8;
+    --cyan: #38BDF8;
+    --cyan-soft: rgba(56, 189, 248, 0.14);
+    --emerald: #10B981;
+    --emerald-soft: rgba(16, 185, 129, 0.14);
+    --danger: #EF4444;
+    --danger-soft: rgba(239, 68, 68, 0.14);
+    --radius: 14px;
+    --shadow: 0 18px 40px -24px rgba(0, 0, 0, 0.8);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--bg);
+    background-image: var(--bg-accent);
+    color: var(--text);
+    font-family: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    padding: 28px 24px 64px;
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; }
+
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding: 14px 18px;
+    margin-bottom: 28px;
+    background: rgba(17, 24, 39, 0.85);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    backdrop-filter: blur(12px);
+  }
+  .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: var(--text); }
+  .brand-mark {
+    width: 36px; height: 36px; border-radius: 10px;
+    background: linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(16, 185, 129, 0.2));
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    display: grid; place-items: center; flex-shrink: 0;
+  }
+  .brand-title { font-weight: 700; font-size: 17px; letter-spacing: -0.02em; display: block; }
+  .brand-sub { font-size: 11px; color: var(--text-muted); display: block; }
+
+  nav.topnav { display: flex; gap: 8px; flex-wrap: wrap; }
+  nav.topnav a {
+    font-size: 13px; font-weight: 600; text-decoration: none;
+    color: var(--text-muted); padding: 8px 15px; border-radius: 9px;
+    border: 1px solid transparent; transition: all 0.18s ease;
+  }
+  nav.topnav a:hover:not(.active) { color: var(--text); background: rgba(255, 255, 255, 0.04); border-color: var(--border); }
+  nav.topnav a.active { color: #090D16; background: var(--cyan); border-color: var(--cyan); }
+
+  header { margin-bottom: 24px; }
+  .eyebrow {
+    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-size: 11px; letter-spacing: 0.14em; color: var(--cyan);
+    text-transform: uppercase; display: block; margin-bottom: 6px;
+  }
+  h1 { font-weight: 700; font-size: 30px; margin: 0; letter-spacing: -0.025em; }
+
+  .main-grid { display: grid; grid-template-columns: 1fr 1.15fr; gap: 20px; align-items: start; }
+  @media (max-width: 860px) { .main-grid { grid-template-columns: 1fr; } }
+
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 22px;
+    box-shadow: var(--shadow);
+  }
+  .panel h2 {
+    font-size: 16px; font-weight: 700; margin: 0 0 14px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+
+  /* Roster */
+  .roster-row {
+    display: grid;
+    grid-template-columns: 1fr auto auto auto;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 4px;
+    border-top: 1px solid var(--border);
+  }
+  .roster-row input.name-edit {
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text);
+    padding: 5px 8px;
+    border-radius: 7px;
+    width: 100%;
+  }
+  .roster-row input.name-edit:focus {
+    border-color: var(--cyan);
+    background: var(--bg);
+    outline: none;
+  }
+  .roster-row .meta {
+    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-size: 11px;
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+  .icon-btn {
+    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-size: 11px;
+    font-weight: 500;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text-muted);
+    border-radius: 7px;
+    padding: 6px 10px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.15s ease;
+  }
+  .icon-btn:hover { color: var(--text); border-color: var(--border-hover); }
+  .icon-btn.danger:hover { color: var(--danger); border-color: var(--danger); background: var(--danger-soft); }
+  .empty-state {
+    padding: 24px 6px;
+    color: var(--text-muted);
+    font-size: 13px;
+    border-top: 1px solid var(--border);
+  }
+
+  /* Capture studio */
+  label {
+    display: block;
+    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 6px;
+  }
+  select, input[type=text] {
+    width: 100%;
+    font-family: inherit;
+    font-size: 14px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--bg);
+    color: var(--text);
+    margin-bottom: 14px;
+    outline: none;
+  }
+  select:focus, input[type=text]:focus { border-color: var(--cyan); }
+
+  .mode-toggle {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 16px;
+    padding: 4px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+  .mode-toggle button {
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    border-radius: 7px;
+    padding: 8px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .mode-toggle button.active { background: var(--surface-2); color: var(--cyan); box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.35); }
+
+  .cam-controls {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+  }
+  button.start-cam {
+    flex: 1;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    border: 1px solid var(--cyan);
+    background: var(--cyan);
+    color: #090D16;
+    border-radius: 9px;
+    padding: 10px 14px;
+    cursor: pointer;
+    transition: filter 0.15s ease;
+  }
+  button.start-cam:hover:not(:disabled) { filter: brightness(1.06); }
+  button.start-cam:disabled { opacity: 0.6; cursor: default; }
+
+  button.secondary-btn, label.upload-btn {
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+    border-radius: 9px;
+    padding: 10px 14px;
+    cursor: pointer;
+    margin: 0;
+    text-transform: none;
+    letter-spacing: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  button.secondary-btn:hover, label.upload-btn:hover { border-color: var(--border-hover); }
+
+  .stage {
+    position: relative;
+    border-radius: 12px;
+    overflow: hidden;
+    background: #05080F;
+    border: 1px solid var(--border);
+    aspect-ratio: 4/3;
+    margin-bottom: 14px;
+  }
+  video { width: 100%; height: 100%; object-fit: cover; display: block; transform: scaleX(-1); }
+  .reticle {
+    position: absolute;
+    inset: 14% 24%;
+    border: 1.5px dashed rgba(56, 189, 248, 0.45);
+    border-radius: 50% 50% 46% 46%;
+    pointer-events: none;
+  }
+
+  .pose-list { display: flex; flex-direction: column; gap: 8px; }
+  .pose-row {
+    display: grid;
+    grid-template-columns: 24px 1fr auto;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 12px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    border-radius: 10px;
+    font-size: 13px;
+  }
+  .pose-row.done { border-color: rgba(16, 185, 129, 0.45); background: var(--emerald-soft); }
+  .pose-check {
+    width: 20px; height: 20px; border-radius: 50%;
+    border: 1.5px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px; color: var(--emerald);
+  }
+  .pose-row.done .pose-check { border-color: var(--emerald); background: rgba(16, 185, 129, 0.18); }
+  .pose-row button {
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+    border-radius: 7px;
+    padding: 6px 13px;
+    cursor: pointer;
+  }
+  .pose-row button:hover { border-color: var(--cyan); color: var(--cyan); }
+
+  .capture-status {
+    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-size: 12px;
+    color: var(--text-muted);
+    min-height: 20px;
+    margin-bottom: 12px;
+  }
+  .capture-status.error { color: var(--danger); }
+  .capture-status.success { color: var(--emerald); }
+
+  footer.footer {
+    margin-top: 32px;
+    text-align: center;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <a href="/" class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+          <path d="M4 9V6a2 2 0 0 1 2-2h3M15 4h3a2 2 0 0 1 2 2v3M20 15v3a2 2 0 0 1-2 2h-3M9 20H6a2 2 0 0 1-2-2v-3" stroke="#38BDF8" stroke-width="2" stroke-linecap="round"/>
+          <circle cx="12" cy="12" r="3.2" fill="#10B981"/>
+        </svg>
+      </span>
+      <span>
+        <span class="brand-title">{{ app_name }}</span>
+        <span class="brand-sub">{{ app_tagline }}</span>
+      </span>
+    </a>
+    <nav class="topnav">
+      <a href="/">Dashboard</a>
+      <a href="/recognize">Live Recognition</a>
+      <a href="/enroll" class="active">Enroll &amp; Manage</a>
+    </nav>
+  </div>
+
+  <header>
+    <span class="eyebrow">Biometric Enrollment Studio</span>
+    <h1>Enroll &amp; Manage Roster</h1>
+  </header>
+
+  <div class="main-grid">
+    <div class="panel">
+      <h2>Enrolled Directory</h2>
+      <div id="roster-rows"></div>
+    </div>
+
+    <div class="panel">
+      <h2 id="capture-heading">Enroll a New Member</h2>
+
+      <div class="mode-toggle">
+        <button type="button" id="mode-new" class="active">New Member</button>
+        <button type="button" id="mode-existing">Add Poses to Existing</button>
+      </div>
+
+      <div id="new-name-field">
+        <label for="new-name">Full Name</label>
+        <input type="text" id="new-name" placeholder="Enter member's full name">
+      </div>
+
+      <div id="existing-name-field" style="display:none;">
+        <label for="existing-select">Select Member</label>
+        <select id="existing-select"></select>
+      </div>
+
+      <div class="cam-controls">
+        <button type="button" class="start-cam" id="start-cam-btn">Start Camera</button>
+        <button type="button" class="secondary-btn" id="stop-cam-btn" style="display:none;">Stop Camera</button>
+        <label class="upload-btn" for="photo-upload" title="Enroll straight pose from an image file">Upload Photo</label>
+        <input type="file" id="photo-upload" accept="image/*" style="display:none;">
+      </div>
+
+      <div class="stage" id="stage" style="display:none;">
+        <video id="video" autoplay muted playsinline></video>
+        <div class="reticle" aria-hidden="true"></div>
+      </div>
+
+      <div class="capture-status" id="capture-status"></div>
+
+      <div class="pose-list" id="pose-list"></div>
+    </div>
+  </div>
+
+  <footer class="footer">
+    {{ app_name }} &middot; {{ app_tagline }} &middot; Built by {{ app_author }}
+  </footer>
+</div>
+
+<canvas id="canvas" style="display:none;"></canvas>
+
+<script>
+const POSES = [
+  { label: 'straight', instruction: 'Look straight at the camera' },
+  { label: 'left', instruction: 'Turn your head slightly LEFT' },
+  { label: 'right', instruction: 'Turn your head slightly RIGHT' },
+  { label: 'chin_up', instruction: 'Tilt your chin UP slightly' },
+  { label: 'chin_down', instruction: 'Tilt your chin DOWN slightly' },
+];
+
+let stream = null;
+let capturedPoses = new Set();
+let mode = 'new';
+
+const video = document.getElementById('video');
+const canvas = document.getElementById('canvas');
+const stage = document.getElementById('stage');
+const statusEl = document.getElementById('capture-status');
+const poseListEl = document.getElementById('pose-list');
+const startBtn = document.getElementById('start-cam-btn');
+const stopBtn = document.getElementById('stop-cam-btn');
+const photoUpload = document.getElementById('photo-upload');
+const newNameField = document.getElementById('new-name-field');
+const existingNameField = document.getElementById('existing-name-field');
+const newNameInput = document.getElementById('new-name');
+const existingSelect = document.getElementById('existing-select');
+const modeNewBtn = document.getElementById('mode-new');
+const modeExistingBtn = document.getElementById('mode-existing');
+const captureHeading = document.getElementById('capture-heading');
+
+function currentName() {
+  return mode === 'new' ? newNameInput.value.trim() : existingSelect.value;
+}
+
+function setMode(next) {
+  mode = next;
+  modeNewBtn.classList.toggle('active', mode === 'new');
+  modeExistingBtn.classList.toggle('active', mode === 'existing');
+  newNameField.style.display = mode === 'new' ? 'block' : 'none';
+  existingNameField.style.display = mode === 'existing' ? 'block' : 'none';
+  captureHeading.textContent = mode === 'new' ? 'Enroll a New Member' : 'Add Poses to Existing Member';
+  resetCaptureProgress();
+}
+
+modeNewBtn.addEventListener('click', () => setMode('new'));
+modeExistingBtn.addEventListener('click', () => setMode('existing'));
+
+function describeCameraError(err) {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    return 'Browser webcam API unavailable. Use localhost or upload a photo instead.';
+  }
+  if (err && err.name === 'NotAllowedError') {
+    return 'Camera permission was denied. Allow webcam access in your browser settings or upload a photo.';
+  }
+  if (err && err.name === 'NotFoundError') {
+    return 'No webcam detected on this device. Connect a camera or use Upload Photo.';
+  }
+  if (err && err.name === 'NotReadableError') {
+    return 'Webcam is busy in another tab or application. Close it and retry.';
+  }
+  return 'Camera access was blocked or unavailable.';
+}
+
+function renderPoseList() {
+  poseListEl.innerHTML = POSES.map(p => `
+    <div class="pose-row ${capturedPoses.has(p.label) ? 'done' : ''}" data-pose="${p.label}">
+      <span class="pose-check">${capturedPoses.has(p.label) ? '&#10003;' : ''}</span>
+      <span>${p.instruction}</span>
+      <button type="button" data-pose="${p.label}">Capture</button>
+    </div>
+  `).join('');
+
+  poseListEl.querySelectorAll('button[data-pose]').forEach(btn => {
+    btn.addEventListener('click', () => capturePose(btn.dataset.pose));
+  });
+}
+
+function resetCaptureProgress() {
+  capturedPoses = new Set();
+  statusEl.textContent = '';
+  statusEl.className = 'capture-status';
+  renderPoseList();
+}
+
+async function startCamera() {
+  const name = currentName();
+  if (!name) {
+    statusEl.textContent = mode === 'new' ? 'Enter a name first.' : 'Choose a member first.';
+    statusEl.className = 'capture-status error';
+    return;
+  }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false });
+    video.srcObject = stream;
+    stage.style.display = 'block';
+    startBtn.textContent = 'Camera Active';
+    startBtn.disabled = true;
+    stopBtn.style.display = 'inline-flex';
+    statusEl.textContent = 'Align face inside the guide, then capture each pose below.';
+    statusEl.className = 'capture-status';
+  } catch (err) {
+    statusEl.textContent = describeCameraError(err);
+    statusEl.className = 'capture-status error';
+  }
+}
+
+function stopCamera() {
+  if (stream) {
+    stream.getTracks().forEach(t => t.stop());
+    stream = null;
+  }
+  video.srcObject = null;
+  stage.style.display = 'none';
+  startBtn.textContent = 'Start Camera';
+  startBtn.disabled = false;
+  stopBtn.style.display = 'none';
+}
+
+startBtn.addEventListener('click', startCamera);
+stopBtn.addEventListener('click', stopCamera);
+
+function sendEnrollmentSnapshot(name, poseLabel, dataUrl) {
+  statusEl.textContent = 'Processing biometric embedding...';
+  statusEl.className = 'capture-status';
+
+  fetch('/api/enroll/capture', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, pose_label: poseLabel, image: dataUrl })
+  })
+    .then(res => res.json())
+    .then(data => {
+      if (data.ok) {
+        capturedPoses.add(poseLabel);
+        renderPoseList();
+        statusEl.textContent = `Captured "${poseLabel}" (${data.embedding_count} pose${data.embedding_count === 1 ? '' : 's'} stored for ${name}).`;
+        statusEl.className = 'capture-status success';
+        loadRoster();
+        if (mode === 'new') populateExistingSelect();
+        if (capturedPoses.size === POSES.length) {
+          statusEl.textContent += ' All 5 poses complete!';
+        }
+      } else {
+        statusEl.textContent = data.error || 'No face detected — try again.';
+        statusEl.className = 'capture-status error';
+      }
+    })
+    .catch(() => {
+      statusEl.textContent = 'Could not reach the VisionAttend server — try again.';
+      statusEl.className = 'capture-status error';
+    });
+}
+
+function capturePose(poseLabel) {
+  const name = currentName();
+  if (!name) {
+    statusEl.textContent = mode === 'new' ? 'Enter a name first.' : 'Choose a member first.';
+    statusEl.className = 'capture-status error';
+    return;
+  }
+  if (!stream || !video.videoWidth) {
+    statusEl.textContent = 'Start the camera first (or upload a photo).';
+    statusEl.className = 'capture-status error';
+    return;
+  }
+
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  const ctx = canvas.getContext('2d');
+  ctx.save();
+  ctx.translate(canvas.width, 0);
+  ctx.scale(-1, 1);
+  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+  ctx.restore();
+  const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+  sendEnrollmentSnapshot(name, poseLabel, dataUrl);
+}
+
+photoUpload.addEventListener('change', (evt) => {
+  const file = evt.target.files && evt.target.files[0];
+  evt.target.value = '';
+  if (!file) return;
+
+  const name = currentName();
+  if (!name) {
+    statusEl.textContent = mode === 'new' ? 'Enter a name first before uploading a photo.' : 'Choose a member first.';
+    statusEl.className = 'capture-status error';
+    return;
+  }
+
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      const maxDim = 960;
+      const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+      sendEnrollmentSnapshot(name, 'straight', dataUrl);
+    };
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+});
+
+// ---- Roster ----
+
+function timeAgo(iso) {
+  if (!iso) return 'never seen';
+  const then = new Date(iso.replace(' ', 'T'));
+  const diffMin = Math.round((Date.now() - then.getTime()) / 60000);
+  if (diffMin < 1) return 'just now';
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.round(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  return then.toLocaleDateString();
+}
+
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+async function loadRoster() {
+  const res = await fetch('/api/roster');
+  const rows = await res.json();
+  const container = document.getElementById('roster-rows');
+
+  if (rows.length === 0) {
+    container.innerHTML = '<div class="empty-state">No members enrolled yet. Add a member using the studio panel.</div>';
+    return;
+  }
+
+  container.innerHTML = rows.map(r => `
+    <div class="roster-row" data-name="${escapeHtml(r.name)}">
+      <input type="text" class="name-edit" value="${escapeHtml(r.name)}">
+      <span class="meta">${r.embedding_count} pose${r.embedding_count === 1 ? '' : 's'} &middot; ${timeAgo(r.last_seen)}</span>
+      <button type="button" class="icon-btn save-btn">Save</button>
+      <button type="button" class="icon-btn danger delete-btn">Delete</button>
+    </div>
+  `).join('');
+
+  container.querySelectorAll('.roster-row').forEach(row => {
+    const originalName = row.dataset.name;
+    const input = row.querySelector('.name-edit');
+
+    row.querySelector('.save-btn').addEventListener('click', async () => {
+      const newName = input.value.trim();
+      if (!newName || newName === originalName) return;
+      const res = await fetch(`/api/people/${encodeURIComponent(originalName)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ new_name: newName })
+      });
+      const data = await res.json();
+      if (data.ok) {
+        loadRoster();
+        populateExistingSelect();
+      } else {
+        alert(data.error || 'Could not rename.');
+        input.value = originalName;
+      }
+    });
+
+    row.querySelector('.delete-btn').addEventListener('click', async () => {
+      if (!confirm(`Delete ${originalName}? This removes their embeddings and attendance history.`)) return;
+      await fetch(`/api/people/${encodeURIComponent(originalName)}`, { method: 'DELETE' });
+      loadRoster();
+      populateExistingSelect();
+    });
+  });
+}
+
+async function populateExistingSelect() {
+  const res = await fetch('/api/roster');
+  const rows = await res.json();
+  const current = existingSelect.value;
+  existingSelect.innerHTML = rows.map(r => `<option value="${escapeHtml(r.name)}">${escapeHtml(r.name)}</option>`).join('');
+  if (rows.some(r => r.name === current)) existingSelect.value = current;
+}
+
+renderPoseList();
+loadRoster();
+populateExistingSelect();
+</script>
+</body>
+</html>
