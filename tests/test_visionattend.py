@@ -860,6 +860,86 @@ class TestExportFormatsAndBackfill(IsolatedVisionAttendTestCase):
             self.assertIn("09:15:42", sheet_xml)
             self.assertIn("Present", sheet_xml)
 
+    def test_empty_db_enroll_quality_five_poses_and_photo_upload(self):
+        # Confirm database starts with 0 people and 0 embeddings
+        self.assertEqual(self.client.get("/api/roster").get_json(), [])
+        self.assertEqual(db.count_people(), 0)
+        self.assertEqual(len(db.get_all_embeddings()), 0)
+
+        # Static assets include cache-busting ?v= version tag in HTML templates
+        for route in ("/enroll", "/", "/recognize"):
+            html = self.client.get(route).data.decode("utf-8")
+            self.assertIn("/static/js/app.js?v=", html)
+            self.assertIn("/static/css/app.css?v=", html)
+
+        sharp_crop = _make_textured_face(180, brightness=135)
+        snap_url = _make_jpeg_data_url(np.full((480, 640, 3), 130, dtype=np.uint8))
+
+        class EmptyEnrollFakeDetector:
+            def detect_all(self, img, margin=0.25, max_faces=5):
+                return [{"crop": sharp_crop, "bbox": (80, 100, 260, 280), "raw_bbox": (100, 120, 240, 260), "score": 0.99}]
+
+        class EmptyEnrollFakePose:
+            def analyze_all(self, img):
+                return [{"pose": (0.0, 0.0, 0.0), "yaw": 0.0, "pitch": 0.0, "roll": 0.0, "ear": 0.30, "left_ear": 0.30, "right_ear": 0.30, "center": (170.0, 190.0), "bbox": (100, 120, 240, 260)}]
+
+        emb_student1 = l2_normalize(np.eye(1, 512, 4, dtype=np.float32).ravel())
+        emb_student2 = l2_normalize(np.eye(1, 512, 5, dtype=np.float32).ravel())
+
+        with (
+            patch.object(web_app, "_get_detector", return_value=EmptyEnrollFakeDetector()),
+            patch.object(web_app, "_get_pose_estimator", return_value=EmptyEnrollFakePose()),
+        ):
+            q_resp = self.client.post("/api/enroll/quality", json={"image": snap_url})
+            self.assertEqual(q_resp.status_code, 200)
+            q_data = q_resp.get_json()
+            self.assertTrue(q_data["ok"])
+            self.assertTrue(q_data["face_detected"])
+            self.assertTrue(q_data["quality"]["passed"])
+
+            # Guided 5-pose capture from 0-row DB
+            with patch.object(web_app, "get_embedding", return_value=emb_student1):
+                for expected_cnt, pose_lbl in enumerate(("straight", "left", "right", "chin_up", "chin_down"), start=1):
+                    c_resp = self.client.post(
+                        "/api/enroll/capture",
+                        json={
+                            "mode": "new",
+                            "name": "Rohan Kulkarni",
+                            "roll_no": "22CSE07",
+                            "branch": "CSE",
+                            "pose_label": pose_lbl,
+                            "image": snap_url,
+                        },
+                    )
+                    self.assertEqual(c_resp.status_code, 200)
+                    c_data = c_resp.get_json()
+                    self.assertTrue(c_data["ok"])
+                    self.assertEqual(c_data["embedding_count"], expected_cnt)
+                    self.assertEqual(c_data["roll_no"], "22CSE07")
+                    self.assertEqual(c_data["branch"], "CSE")
+
+            # Single photo upload for second student right after
+            with patch.object(web_app, "get_embedding", return_value=emb_student2):
+                up_resp = self.client.post(
+                    "/api/enroll/capture",
+                    json={
+                        "mode": "new",
+                        "name": "Priya Nair",
+                        "roll_no": "22csd08",
+                        "branch": "CSD",
+                        "pose_label": "straight",
+                        "image": snap_url,
+                    },
+                )
+                self.assertEqual(up_resp.status_code, 200)
+                up_data = up_resp.get_json()
+                self.assertTrue(up_data["ok"])
+                self.assertEqual(up_data["roll_no"], "22CSD08")
+                self.assertEqual(up_data["embedding_count"], 1)
+
+        roster = self.client.get("/api/roster").get_json()
+        self.assertEqual(len(roster), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

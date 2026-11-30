@@ -144,6 +144,17 @@
     document.querySelectorAll('.modal-backdrop.open').forEach(m => m.classList.remove('open'));
   }
 
+  async function parseJsonResponse(res) {
+    const text = await res.text();
+    let data = null;
+    if (text) {
+      try {
+        data = JSON.parse(text);
+      } catch {}
+    }
+    return { ok: res.ok, status: res.status, statusText: res.statusText || '', data, text };
+  }
+
   const syncChannel = typeof BroadcastChannel !== 'undefined'
     ? new BroadcastChannel('visionattend_sync')
     : null;
@@ -184,6 +195,7 @@
     captureMirroredJpeg,
     isEditableTarget,
     closeOpenModals,
+    parseJsonResponse,
     broadcastSync,
     onSync,
   };

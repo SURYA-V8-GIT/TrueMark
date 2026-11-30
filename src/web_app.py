@@ -105,6 +105,19 @@ _engine_state = {
 }
 
 
+def _static_asset_version() -> str:
+    """Compute a lightweight version token from static file mtimes for cache-busting."""
+    try:
+        mtimes = [
+            p.stat().st_mtime_ns
+            for p in STATIC_DIR.rglob("*")
+            if p.is_file()
+        ]
+        return str(max(mtimes) // 1_000_000) if mtimes else "1"
+    except OSError:
+        return "1"
+
+
 @app.context_processor
 def inject_brand_metadata():
     """Provide VisionAttend branding and valid branch options to HTML templates."""
@@ -113,6 +126,7 @@ def inject_brand_metadata():
         "app_tagline": APP_TAGLINE,
         "app_author": APP_AUTHOR,
         "valid_branches": VALID_BRANCHES,
+        "asset_version": _static_asset_version(),
     }
 
 
@@ -474,7 +488,11 @@ def api_enroll_quality():
     if frame is None:
         return jsonify({"ok": False, "error": "Could not decode image snapshot."}), 400
 
-    crop, quality = _analyze_enroll_frame(frame)
+    try:
+        crop, quality = _analyze_enroll_frame(frame)
+    except Exception as exc:
+        return jsonify({"ok": False, "error": f"Quality analysis error: {exc}"}), 500
+
     if crop is None or quality is None:
         return jsonify(
             {
@@ -505,11 +523,14 @@ def api_enroll_capture():
     if is_reimage:
         person_id_raw = payload.get("person_id")
         name = (payload.get("name") or "").strip()
-        existing = (
-            db.get_person_by_id(int(person_id_raw))
-            if person_id_raw is not None
-            else None
-        )
+        try:
+            existing = (
+                db.get_person_by_id(int(person_id_raw))
+                if person_id_raw is not None
+                else None
+            )
+        except (TypeError, ValueError):
+            existing = None
         if existing is None and name:
             row = db.get_person_by_name(name)
             if row:
@@ -555,7 +576,11 @@ def api_enroll_capture():
     if frame is None:
         return jsonify({"ok": False, "error": "Could not decode image snapshot."}), 400
 
-    crop, quality = _analyze_enroll_frame(frame)
+    try:
+        crop, quality = _analyze_enroll_frame(frame)
+    except Exception as exc:
+        return jsonify({"ok": False, "error": f"Face detection error: {exc}"}), 500
+
     if crop is None or crop.size == 0 or quality is None:
         return jsonify(
             {
@@ -574,7 +599,10 @@ def api_enroll_capture():
             }
         ), 200
 
-    embedding = get_embedding(crop)
+    try:
+        embedding = get_embedding(crop)
+    except Exception as exc:
+        return jsonify({"ok": False, "error": f"Embedding extraction error: {exc}"}), 500
 
     if is_reimage and target_person_id is not None:
         person_id = target_person_id
