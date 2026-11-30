@@ -144,6 +144,26 @@
     document.querySelectorAll('.modal-backdrop.open').forEach(m => m.classList.remove('open'));
   }
 
+  const syncChannel = typeof BroadcastChannel !== 'undefined'
+    ? new BroadcastChannel('visionattend_sync')
+    : null;
+
+  function broadcastSync(type, detail = {}) {
+    if (!syncChannel) return;
+    try {
+      syncChannel.postMessage({ type, detail, ts: Date.now() });
+    } catch {}
+  }
+
+  function onSync(handler) {
+    if (!syncChannel || typeof handler !== 'function') return () => {};
+    const listener = (evt) => {
+      if (evt && evt.data && evt.data.type) handler(evt.data);
+    };
+    syncChannel.addEventListener('message', listener);
+    return () => syncChannel.removeEventListener('message', listener);
+  }
+
   document.addEventListener('keydown', (evt) => {
     if (evt.key === 'Escape') {
       closeOpenModals();
@@ -164,5 +184,7 @@
     captureMirroredJpeg,
     isEditableTarget,
     closeOpenModals,
+    broadcastSync,
+    onSync,
   };
 })();

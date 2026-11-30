@@ -369,19 +369,26 @@ def api_attendance_export():
     end_date = request.args.get("end")
     date_str = request.args.get("date") or datetime.now().date().isoformat()
     branch = request.args.get("branch")
+    fmt = (request.args.get("format") or "csv").strip().lower()
 
+    export_fn = db.export_attendance_xlsx if fmt == "xlsx" else db.export_attendance_csv
     if start_date and end_date:
-        csv_path, _count = db.export_attendance_csv(
+        out_path, _count = export_fn(
             start_date=start_date, end_date=end_date, branch=branch
         )
     else:
-        csv_path, _count = db.export_attendance_csv(date_str=date_str, branch=branch)
+        out_path, _count = export_fn(date_str=date_str, branch=branch)
 
+    mimetype = (
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        if fmt == "xlsx"
+        else "text/csv; charset=utf-8"
+    )
     return send_file(
-        csv_path,
-        mimetype="text/csv",
+        out_path,
+        mimetype=mimetype,
         as_attachment=True,
-        download_name=csv_path.name,
+        download_name=out_path.name,
     )
 
 

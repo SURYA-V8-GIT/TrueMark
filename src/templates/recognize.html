@@ -508,6 +508,7 @@ async function setLivenessMode(required) {
       body: JSON.stringify({ liveness_required: required })
     });
     VA.toast(required ? 'Strict Anti-Spoof enabled' : 'Fast Kiosk Mode enabled', 'info');
+    VA.broadcastSync('settings_updated');
   } catch {}
 }
 
@@ -882,11 +883,16 @@ function captureAndSend() {
       if (anySpoofBlocked) {
         showSpoofAlertBanner();
         playSpoofBuzzTone();
+        VA.broadcastSync('spoof_updated');
       } else {
         if (cardCandidate) showVerifiedCard(cardCandidate);
-        if (anyCheckedOut) playCheckOutChime();
-        else if (anyMarked) playCheckInChime();
-        else if (anyUnknownOrStatic && !anyBlinkPrompt) playWarningTone();
+        if (anyCheckedOut) {
+          playCheckOutChime();
+          VA.broadcastSync('attendance_updated');
+        } else if (anyMarked) {
+          playCheckInChime();
+          VA.broadcastSync('attendance_updated');
+        } else if (anyUnknownOrStatic && !anyBlinkPrompt) playWarningTone();
       }
 
       if (primary.state === 'spoof_blocked' || primary.spoof_blocked) {
@@ -931,7 +937,12 @@ function endSession() {
   window.location.href = '/';
 }
 
-retryBtn.addEventListener('click', () => { ensureAudioContext(); startCamera(); });
+retryBtn.addEventListener('click', () => { ensureAudioContext(); VA.onSync((evt) => {
+  if (evt.type === 'settings_updated') loadSettings();
+  else if (evt.type === 'attendance_updated') loadInitialFeed();
+});
+
+startCamera(); });
 document.getElementById('end-btn').addEventListener('click', endSession);
 
 updateTimerDisplay();

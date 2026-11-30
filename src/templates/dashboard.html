@@ -167,7 +167,8 @@
     <div class="header-actions">
       <button type="button" class="btn" id="open-settings-btn">Settings</button>
       <button type="button" class="btn" id="print-report-btn">Print / Save PDF</button>
-      <button type="button" class="btn" id="export-csv-btn">Export Day CSV</button>
+      <button type="button" class="btn btn-cyan" id="export-xlsx-btn">Export Excel</button>
+      <button type="button" class="btn" id="export-csv-btn">Export CSV</button>
       <a href="/recognize" class="btn btn-primary">Start Recognition</a>
     </div>
   </header>
@@ -235,11 +236,12 @@
       <button type="button" class="btn btn-sm" id="date-today-btn">Today</button>
     </div>
     <div class="report-group">
-      <span class="report-label">Range CSV</span>
+      <span class="report-label">Range Export</span>
       <input type="date" class="date-input" id="range-start" aria-label="Export start date">
       <span class="mono">to</span>
       <input type="date" class="date-input" id="range-end" aria-label="Export end date">
-      <button type="button" class="btn btn-sm" id="export-range-btn">Export Range CSV</button>
+      <button type="button" class="btn btn-sm btn-cyan" id="export-range-btn">Export Range Excel</button>
+      <button type="button" class="btn btn-sm" id="export-range-csv-btn">Range CSV</button>
     </div>
   </div>
 
@@ -836,6 +838,7 @@ function renderArrivals() {
         async () => {
           await fetch(`/api/attendance/${id}`, { method: 'DELETE' });
           VA.toast('Attendance record deleted.', 'info');
+          VA.broadcastSync('attendance_updated');
           refreshAll(true);
         }
       );
@@ -915,6 +918,7 @@ function renderAbsent() {
         })
       });
       VA.toast(`Marked ${btn.dataset.status} manually.`, 'success');
+      VA.broadcastSync('attendance_updated');
       refreshAll(true);
     });
   });
@@ -1010,6 +1014,7 @@ function renderRoster() {
         async () => {
           await fetch(`/api/people/${encodeURIComponent(targetName)}`, { method: 'DELETE' });
           VA.toast(`Deleted ${targetName}.`, 'info');
+          VA.broadcastSync('roster_updated');
           refreshAll(true);
         }
       );
@@ -1091,6 +1096,7 @@ document.getElementById('clear-spoofs-btn').addEventListener('click', () => {
     async () => {
       await fetch(`/api/spoof-logs?date=${encodeURIComponent(date)}`, { method: 'DELETE' });
       VA.toast('Blocked spoof logs cleared.', 'info');
+      VA.broadcastSync('spoof_updated');
       refreshAll(true);
     }
   );
@@ -1235,6 +1241,7 @@ document.getElementById('override-form').addEventListener('submit', async (e) =>
   const data = await res.json();
   if (data.ok) {
     VA.toast(`Updated status to ${status}.`, 'success');
+    VA.broadcastSync('attendance_updated');
     refreshAll(true);
     closeOverrideModal();
   } else {
@@ -1337,6 +1344,7 @@ document.getElementById('edit-member-form').addEventListener('submit', async (e)
   const data = await res.json();
   if (data.ok) {
     VA.toast(`Updated ${data.member.name}.`, 'success');
+    VA.broadcastSync('roster_updated');
     refreshAll(true);
     closeEditModal();
   } else {
@@ -1429,6 +1437,7 @@ document.getElementById('settings-form').addEventListener('submit', async (e) =>
       ? `Cutoff ${cachedSettings.work_start_time} (+${grace}m)`
       : `Cutoff ${cachedSettings.work_start_time} sharp`;
     VA.toast('Settings saved.', 'success');
+    VA.broadcastSync('settings_updated');
     closeSettingsModal();
   } else {
     settingsMsg.textContent = data.error || 'Could not save settings.';
@@ -1489,15 +1498,26 @@ document.getElementById('print-report-btn').addEventListener('click', () => {
 });
 
 // ---- Exports & Polling ----
+document.getElementById('export-xlsx-btn').addEventListener('click', () => {
+  const date = datePicker.value || VA.localDateIso();
+  window.location.href = `/api/attendance/export?format=xlsx&date=${encodeURIComponent(date)}${branchParam()}`;
+});
+
 document.getElementById('export-csv-btn').addEventListener('click', () => {
   const date = datePicker.value || VA.localDateIso();
-  window.location.href = `/api/attendance/export?date=${encodeURIComponent(date)}${branchParam()}`;
+  window.location.href = `/api/attendance/export?format=csv&date=${encodeURIComponent(date)}${branchParam()}`;
 });
 
 document.getElementById('export-range-btn').addEventListener('click', () => {
   const start = rangeStart.value || VA.localDateIso(-6);
   const end = rangeEnd.value || VA.localDateIso();
-  window.location.href = `/api/attendance/export?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}${branchParam()}`;
+  window.location.href = `/api/attendance/export?format=xlsx&start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}${branchParam()}`;
+});
+
+document.getElementById('export-range-csv-btn').addEventListener('click', () => {
+  const start = rangeStart.value || VA.localDateIso(-6);
+  const end = rangeEnd.value || VA.localDateIso();
+  window.location.href = `/api/attendance/export?format=csv&start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}${branchParam()}`;
 });
 
 tableSearch.addEventListener('input', VA.debounce(() => {
@@ -1524,6 +1544,11 @@ VA.startNavClock();
 VA.pollHealth();
 loadSettings();
 refreshAll(true);
+VA.onSync((evt) => {
+  if (evt.type === 'settings_updated') loadSettings();
+  refreshAll(true);
+});
+
 setInterval(() => refreshAll(false), 4500);
 </script>
 </body>

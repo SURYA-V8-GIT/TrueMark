@@ -32,6 +32,7 @@ from .config import (
     VALID_SPOOF_SENSITIVITIES,
     ensure_directories,
 )
+from .excel_export import write_attendance_xlsx
 
 # Module-level path reference so tests can safely point `db.DB_PATH` at a temp file.
 DB_PATH = CONFIG_DB_PATH
@@ -70,10 +71,18 @@ def get_connection() -> sqlite3.Connection:
 
 
 def ensure_empty_export_header() -> None:
-    """Ensure the default attendance export CSV exists with clean headers when empty."""
+    """Ensure the default attendance export CSV exists with clean `CSV_HEADERS`."""
     ensure_directories()
-    if not DEFAULT_EXPORT_CSV.exists():
-        with DEFAULT_EXPORT_CSV.open("w", newline="", encoding="utf-8") as handle:
+    should_write = not DEFAULT_EXPORT_CSV.exists()
+    if not should_write:
+        try:
+            lines = DEFAULT_EXPORT_CSV.read_text(encoding="utf-8-sig").splitlines()
+            if len(lines) <= 1 and (not lines or lines[0].strip() != ",".join(CSV_HEADERS)):
+                should_write = True
+        except OSError:
+            should_write = True
+    if should_write:
+        with DEFAULT_EXPORT_CSV.open("w", newline="", encoding="utf-8-sig") as handle:
             writer = csv.writer(handle)
             writer.writerow(CSV_HEADERS)
 
@@ -1399,9 +1408,15 @@ def get_attendance_for_date(
                    a.original_status, a.override_reason, a.updated_at
             FROM attendance a
             JOIN people p ON a.person_id = p.id
-            WHERE a.date = date(?)
+            WHERE (
+                a.date = date(?)
+                OR (
+                    (a.date IS NULL OR a.date = '')
+                    AND COALESCE(NULLIF(date(a.timestamp), ''), substr(a.timestamp, 1, 10)) = date(?)
+                )
+            )
         """
-        params: list = [date_str]
+        params: list = [date_str, date_str]
         if bf:
             sql += " AND UPPER(p.department) = ?"
             params.append(bf)
@@ -1428,7 +1443,8 @@ def get_attendance_range(
                    a.original_status, a.override_reason, a.updated_at
             FROM attendance a
             JOIN people p ON a.person_id = p.id
-            WHERE a.date >= date(?) AND a.date <= date(?)
+            WHERE COALESCE(NULLIF(a.date, ''), NULLIF(date(a.timestamp), ''), substr(a.timestamp, 1, 10)) >= date(?)
+              AND COALESCE(NULLIF(a.date, ''), NULLIF(date(a.timestamp), ''), substr(a.timestamp, 1, 10)) <= date(?)
         """
         params: list = [start_date, end_date]
         if bf:
@@ -1826,9 +1842,78 @@ def wipe_all() -> None:
         conn.close()
 
     ensure_directories()
-    with DEFAULT_EXPORT_CSV.open("w", newline="", encoding="utf-8") as handle:
+    with DEFAULT_EXPORT_CSV.open("w", newline="", encoding="utf-8-sig") as handle:
         writer = csv.writer(handle)
         writer.writerow(CSV_HEADERS)
+
+
+def _safe_export_date_time(timestamp: str, fallback_date: Optional[str] = None) -> tuple[str, str]:
+    """Extract normalized `(YYYY-MM-DD, HH:MM:SS)` even for legacy/space-separated timestamps."""
+    raw_ts = (timestamp or "").strip()
+    try:
+        dt_in = datetime.fromisoformat(raw_ts.replace(" ", "T"))
+        return dt_in.date().isoformat(), dt_in.strftime("%H:%M:%S")
+    except ValueError:
+        d_part = raw_ts[:10] if len(raw_ts) >= 10 else (fallback_date or "")
+        t_part = raw_ts[11:19] if len(raw_ts) >= 19 else "00:00:00"
+        return d_part, t_part
+
+
+def _prepare_attendance_export(
+    date_str: Optional[str] = None,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    branch: Optional[str] = None,
+) -> tuple[list[list], str, str]:
+    """Backfill any missing attendance `date` cells and return aligned export rows."""
+    ensure_directories()
+    conn = get_connection()
+    try:
+        cur = conn.execute(
+            """
+            UPDATE attendance
+            SET date = COALESCE(NULLIF(date(timestamp), ''), substr(timestamp, 1, 10))
+            WHERE date IS NULL OR date = ''
+            """
+        )
+        if cur.rowcount:
+            conn.commit()
+    finally:
+        conn.close()
+
+    bf = _clean_branch_filter(branch)
+    if start_date and end_date:
+        if start_date > end_date:
+            start_date, end_date = end_date, start_date
+        records = get_attendance_range(start_date, end_date, branch=bf)
+        suffix = f"{start_date}_to_{end_date}"
+        fallback = start_date
+    else:
+        target_date = date_str or datetime.now().date().isoformat()
+        records = get_attendance_for_date(target_date, branch=bf)
+        suffix = target_date
+        fallback = target_date
+
+    prefix = f"visionattend_{bf}" if bf else "visionattend_attendance"
+    stem = f"{prefix}_{suffix}"
+
+    export_rows = []
+    for row in records:
+        d_str, t_str = _safe_export_date_time(row.get("timestamp", ""), fallback_date=fallback)
+        export_rows.append(
+            [
+                row.get("roll_no", ""),
+                row.get("name", ""),
+                row.get("branch", ""),
+                d_str,
+                t_str,
+                row.get("status", "Present"),
+                row.get("original_status") or "",
+                row.get("override_reason") or "",
+                row.get("method", "face"),
+            ]
+        )
+    return export_rows, stem, suffix
 
 
 def export_attendance_csv(
@@ -1840,44 +1925,47 @@ def export_attendance_csv(
 ) -> tuple[Path, int]:
     """
     Export attendance records for a single `date_str` or `[start_date, end_date]`
-    range (optionally filtered by `branch`) to a CSV file in `data/attendance/`.
+    range (optionally filtered by `branch`) to a UTF-8 BOM CSV file.
     """
-    ensure_directories()
-    bf = _clean_branch_filter(branch)
-    if start_date and end_date:
-        if start_date > end_date:
-            start_date, end_date = end_date, start_date
-        records = get_attendance_range(start_date, end_date, branch=bf)
-        suffix = f"{start_date}_to_{end_date}"
-    else:
-        target_date = date_str or datetime.now().date().isoformat()
-        records = get_attendance_for_date(target_date, branch=bf)
-        suffix = target_date
-
+    rows, stem, _suffix = _prepare_attendance_export(
+        date_str=date_str, start_date=start_date, end_date=end_date, branch=branch
+    )
     if output_path is None:
-        prefix = f"visionattend_{bf}" if bf else "visionattend_attendance"
-        output_path = ATTENDANCE_DIR / f"{prefix}_{suffix}.csv"
+        output_path = ATTENDANCE_DIR / f"{stem}.csv"
 
-    with output_path.open("w", newline="", encoding="utf-8") as handle:
+    with output_path.open("w", newline="", encoding="utf-8-sig") as handle:
         writer = csv.writer(handle)
         writer.writerow(CSV_HEADERS)
-        for row in records:
-            dt_in = datetime.fromisoformat(row["timestamp"])
-            writer.writerow(
-                [
-                    row.get("roll_no", ""),
-                    row["name"],
-                    row.get("branch", ""),
-                    dt_in.date().isoformat(),
-                    dt_in.strftime("%H:%M:%S"),
-                    row.get("status", "Present"),
-                    row.get("original_status") or "",
-                    row.get("override_reason") or "",
-                    row.get("method", "face"),
-                ]
-            )
+        writer.writerows(rows)
 
-    return output_path, len(records)
+    return output_path, len(rows)
+
+
+def export_attendance_xlsx(
+    date_str: Optional[str] = None,
+    output_path: Optional[Path] = None,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    branch: Optional[str] = None,
+) -> tuple[Path, int]:
+    """
+    Export attendance records for a single `date_str` or `[start_date, end_date]`
+    range (optionally filtered by `branch`) to a native `.xlsx` workbook with
+    explicit column widths preventing Excel `######` date truncation.
+    """
+    rows, stem, suffix = _prepare_attendance_export(
+        date_str=date_str, start_date=start_date, end_date=end_date, branch=branch
+    )
+    if output_path is None:
+        output_path = ATTENDANCE_DIR / f"{stem}.xlsx"
+
+    write_attendance_xlsx(
+        output_path=output_path,
+        headers=CSV_HEADERS,
+        rows=rows,
+        sheet_name=f"Attendance {suffix}",
+    )
+    return output_path, len(rows)
 
 
 # ---------------------------------------------------------------------------

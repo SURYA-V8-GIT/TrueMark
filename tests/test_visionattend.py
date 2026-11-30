@@ -8,12 +8,14 @@ Uses isolated temporary SQLite databases and export directories so
 import base64
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
+import io
 import json
 from pathlib import Path
 import sqlite3
 import tempfile
 import unittest
 from unittest.mock import patch
+import zipfile
 
 import cv2
 import numpy as np
@@ -250,7 +252,7 @@ class TestDatabaseMigrationsCutoffAndOverrides(IsolatedVisionAttendTestCase):
         # CSV export includes Original Status and Reason columns
         csv_resp = self.client.get("/api/attendance/export?date=2026-11-30")
         self.assertEqual(csv_resp.status_code, 200)
-        text = csv_resp.data.decode("utf-8")
+        text = csv_resp.data.decode("utf-8-sig")
         csv_resp.close()
         lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
         self.assertEqual(
@@ -803,6 +805,60 @@ class TestMobileScreenAntiSpoofing(IsolatedVisionAttendTestCase):
         self.assertEqual(del_resp.get_json()["deleted"], 1)
         summary_after = self.client.get(f"/api/summary?date={today}").get_json()
         self.assertEqual(summary_after["blocked_spoofs_today"], 0)
+
+
+class TestExportFormatsAndBackfill(IsolatedVisionAttendTestCase):
+    def test_csv_utf8_bom_date_backfill_and_native_xlsx_export(self):
+        pid = db.add_person("Neha Verma", roll_no="0042", branch="CSE")
+        # Insert a legacy row whose `date` column was accidentally left empty
+        conn = db.get_connection()
+        try:
+            conn.execute(
+                """
+                INSERT INTO attendance (person_id, timestamp, date, status, confidence, liveness_verified, method)
+                VALUES (?, '2026-11-30T09:15:42', '', 'Present', 96.5, 1, 'face')
+                """,
+                (pid,),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        # CSV export must contain UTF-8 BOM, valid CSV_HEADERS, and backfilled YYYY-MM-DD + HH:MM:SS
+        csv_resp = self.client.get("/api/attendance/export?format=csv&date=2026-11-30")
+        self.assertEqual(csv_resp.status_code, 200)
+        raw_bytes = csv_resp.data
+        csv_resp.close()
+        self.assertTrue(raw_bytes.startswith(b"\xef\xbb\xbf"))
+        lines = raw_bytes.decode("utf-8-sig").strip().splitlines()
+        self.assertEqual(lines[0], ",".join(app_config.CSV_HEADERS))
+        self.assertEqual(lines[1], "0042,Neha Verma,CSE,2026-11-30,09:15:42,Present,,,face")
+
+        # Excel (.xlsx) export must return HTTP 200 with valid OpenXML ZIP & explicit widths
+        xlsx_resp = self.client.get("/api/attendance/export?format=xlsx&date=2026-11-30")
+        self.assertEqual(xlsx_resp.status_code, 200)
+        self.assertIn(
+            "spreadsheetml.sheet",
+            xlsx_resp.headers.get("Content-Type", ""),
+        )
+        xlsx_bytes = xlsx_resp.data
+        xlsx_resp.close()
+
+        with zipfile.ZipFile(io.BytesIO(xlsx_bytes), "r") as zf:
+            names = set(zf.namelist())
+            self.assertIn("[Content_Types].xml", names)
+            self.assertIn("xl/workbook.xml", names)
+            self.assertIn("xl/styles.xml", names)
+            self.assertIn("xl/worksheets/sheet1.xml", names)
+
+            sheet_xml = zf.read("xl/worksheets/sheet1.xml").decode("utf-8")
+            self.assertIn("<cols>", sheet_xml)
+            self.assertIn('width="15.00"', sheet_xml)
+            self.assertIn("0042", sheet_xml)
+            self.assertIn("Neha Verma", sheet_xml)
+            self.assertIn("2026-11-30", sheet_xml)
+            self.assertIn("09:15:42", sheet_xml)
+            self.assertIn("Present", sheet_xml)
 
 
 if __name__ == "__main__":

@@ -584,6 +584,14 @@ async function pollLiveQuality() {
         poseHoldTicks = 0;
         return;
       }
+      const formReady = validateFormInputs();
+      if (!formReady.ok) {
+        poseHoldTicks = 0;
+        autoBadge.textContent = mode === 'reimage'
+          ? 'Paused — select next student to resume'
+          : 'Paused — enter next student details to resume';
+        return;
+      }
       if (!autoCaptureToggle.checked) {
         autoBadge.textContent = `Manual mode — next: ${nextPose.label}`;
         poseHoldTicks = 0;
@@ -638,9 +646,48 @@ function renderPoseList() {
 function resetCaptureProgress() {
   capturedPoses = new Set();
   poseHoldTicks = 0;
+  lastAutoPose = null;
   statusEl.textContent = '';
   statusEl.className = 'capture-status';
   renderPoseList();
+}
+
+function resetForNextStudent(summaryMsg) {
+  newNameInput.value = '';
+  newRollInput.value = '';
+  document.querySelectorAll('input[name="enroll-branch"]').forEach(r => {
+    r.checked = false;
+  });
+  photoUpload.value = '';
+  replacedThisSession = false;
+  capturedPoses = new Set();
+  poseHoldTicks = 0;
+  lastAutoPose = null;
+  renderPoseList();
+  renderQualityIndicators(null, false);
+
+  if (mode === 'reimage') {
+    selectedStudent = null;
+    lockedProfile.style.display = 'none';
+    reimagePicker.style.display = 'block';
+    reimageSearch.value = '';
+    searchReimageStudents('');
+  }
+
+  loadRoster();
+  if (stream && video.videoWidth) {
+    autoBadge.textContent = mode === 'reimage'
+      ? 'Paused — select next student to resume'
+      : 'Paused — enter next student details to resume';
+  }
+  statusEl.textContent = summaryMsg;
+  statusEl.className = 'capture-status success';
+
+  if (mode === 'new') {
+    newNameInput.focus();
+  } else {
+    reimageSearch.focus();
+  }
 }
 
 async function startCamera() {
@@ -728,18 +775,20 @@ function sendEnrollmentSnapshot(formInfo, poseLabel, dataUrl, isSingleUpload = f
           lockedMeta.textContent = `${data.roll_no || 'No Roll'} • ${data.branch || 'No Branch'} • ${data.embedding_count} pose${data.embedding_count === 1 ? '' : 's'} saved`;
         }
 
-        const warnTxt = data.quality && data.quality.warnings && data.quality.warnings.length
-          ? ` (Note: ${data.quality.warnings[0]})`
-          : '';
-        statusEl.textContent = `Captured "${poseLabel}" (${data.embedding_count} pose${data.embedding_count === 1 ? '' : 's'} stored for ${data.name}).${warnTxt}`;
-        statusEl.className = 'capture-status success';
-        loadRoster();
-
-        if (capturedPoses.size === POSES.length) {
-          const msg = `${mode === 'reimage' ? 'Re-imaging' : 'Enrollment'} complete for ${data.name} (${data.roll_no} • ${data.branch})!`;
-          statusEl.textContent = msg;
+        VA.broadcastSync('roster_updated', { person_id: data.person_id, name: data.name });
+        const completed = isSingleUpload || capturedPoses.size === POSES.length;
+        if (completed) {
+          const actionWord = mode === 'reimage' ? 'Re-imaged' : 'Enrolled';
+          const msg = `${actionWord} ${data.name} (${data.roll_no}) — ready for next student`;
           VA.toast(msg, 'success');
-          stopCamera();
+          resetForNextStudent(msg);
+        } else {
+          const warnTxt = data.quality && data.quality.warnings && data.quality.warnings.length
+            ? ` (Note: ${data.quality.warnings[0]})`
+            : '';
+          statusEl.textContent = `Captured "${poseLabel}" (${data.embedding_count} pose${data.embedding_count === 1 ? '' : 's'} stored for ${data.name}).${warnTxt}`;
+          statusEl.className = 'capture-status success';
+          loadRoster();
         }
       } else {
         statusEl.textContent = data.error || 'Could not capture face — try again.';
@@ -872,6 +921,7 @@ function renderRoster() {
       const data = await res.json();
       if (data.ok) {
         VA.toast(`Updated ${data.member.name} (${data.member.roll_no} • ${data.member.branch}).`, 'success');
+        VA.broadcastSync('roster_updated', { person_id: data.member.id });
         loadRoster();
       } else {
         VA.toast(data.error || 'Could not update student.', 'error');
@@ -913,6 +963,7 @@ document.getElementById('delete-confirm-btn').addEventListener('click', async ()
   deleteModal.classList.remove('open');
   await fetch(`/api/people/${encodeURIComponent(target)}`, { method: 'DELETE' });
   VA.toast(`Deleted ${target}.`, 'info');
+  VA.broadcastSync('roster_updated', { name: target });
   loadRoster();
 });
 
@@ -935,6 +986,13 @@ async function initPage() {
     }
   }
 }
+
+VA.onSync((evt) => {
+  if (evt.type === 'roster_updated' || evt.type === 'attendance_updated') {
+    loadRoster();
+    if (mode === 'reimage' && !selectedStudent) searchReimageStudents(reimageSearch.value);
+  }
+});
 
 initPage();
 </script>
