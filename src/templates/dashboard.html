@@ -5,131 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>{{ app_name }} · Attendance Dashboard</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230F172A'/%3E%3Cpath d='M8 12V9a1 1 0 0 1 1-1h3M20 8h3a1 1 0 0 1 1 1v3M24 20v3a1 1 0 0 1-1 1h-3M12 24H9a1 1 0 0 1-1-1v-3' stroke='%2338BDF8' stroke-width='2.2' stroke-linecap='round' fill='none'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%2310B981'/%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/css/app.css">
 <style>
-  :root {
-    --bg: #090D16;
-    --bg-accent: radial-gradient(circle at 15% 0%, rgba(56, 189, 248, 0.12), transparent 42%),
-                 radial-gradient(circle at 85% 10%, rgba(16, 185, 129, 0.09), transparent 38%);
-    --surface: #111827;
-    --surface-2: #161F31;
-    --border: rgba(148, 163, 184, 0.16);
-    --border-hover: rgba(56, 189, 248, 0.45);
-    --text: #F1F5F9;
-    --text-muted: #94A3B8;
-    --cyan: #38BDF8;
-    --cyan-soft: rgba(56, 189, 248, 0.14);
-    --emerald: #10B981;
-    --emerald-soft: rgba(16, 185, 129, 0.14);
-    --amber: #F59E0B;
-    --amber-soft: rgba(245, 158, 11, 0.14);
-    --danger: #EF4444;
-    --danger-soft: rgba(239, 68, 68, 0.14);
-    --radius: 14px;
-    --shadow: 0 18px 40px -24px rgba(0, 0, 0, 0.8);
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    min-height: 100vh;
-    background-color: var(--bg);
-    background-image: var(--bg-accent);
-    color: var(--text);
-    font-family: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
-    -webkit-font-smoothing: antialiased;
-    padding: 24px 24px 60px;
-  }
-  .wrap { max-width: 1200px; margin: 0 auto; }
-
-  .topbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    flex-wrap: wrap;
-    padding: 14px 18px;
-    margin-bottom: 24px;
-    background: rgba(17, 24, 39, 0.85);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    backdrop-filter: blur(12px);
-  }
-  .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: var(--text); }
-  .brand-mark {
-    width: 36px; height: 36px; border-radius: 10px;
-    background: linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(16, 185, 129, 0.2));
-    border: 1px solid rgba(56, 189, 248, 0.35);
-    display: grid; place-items: center; flex-shrink: 0;
-  }
-  .brand-title { font-weight: 700; font-size: 17px; letter-spacing: -0.02em; display: block; }
-  .brand-sub { font-size: 11px; color: var(--text-muted); display: block; }
-
-  .top-right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-  .engine-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    font-family: 'JetBrains Mono', Consolas, monospace;
-    font-size: 11px;
-    padding: 6px 11px;
-    border-radius: 999px;
-    border: 1px solid var(--border);
-    background: var(--surface-2);
-    color: var(--text-muted);
-  }
-  .engine-pill .dot {
-    width: 7px; height: 7px; border-radius: 50%; background: var(--amber);
-    box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.2);
-  }
-  .engine-pill.ready { border-color: rgba(16, 185, 129, 0.35); color: var(--emerald); background: var(--emerald-soft); }
-  .engine-pill.ready .dot { background: var(--emerald); box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2); }
-
-  nav.topnav { display: flex; gap: 8px; flex-wrap: wrap; }
-  nav.topnav a {
-    font-size: 13px; font-weight: 600; text-decoration: none;
-    color: var(--text-muted); padding: 8px 15px; border-radius: 9px;
-    border: 1px solid transparent; transition: all 0.18s ease;
-  }
-  nav.topnav a:hover:not(.active) { color: var(--text); background: rgba(255, 255, 255, 0.04); border-color: var(--border); }
-  nav.topnav a.active { color: #090D16; background: var(--cyan); border-color: var(--cyan); }
-
-  header.page-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-end;
-    gap: 16px;
-    flex-wrap: wrap;
-    margin-bottom: 18px;
-  }
-  .eyebrow {
-    font-family: 'JetBrains Mono', Consolas, monospace;
-    font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase;
-    color: var(--cyan); margin-bottom: 6px;
-    display: inline-flex; align-items: center; gap: 8px;
-  }
-  .pulse-dot {
-    width: 7px; height: 7px; border-radius: 50%; background: var(--emerald);
-    box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.2);
-  }
-  h1 { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.025em; }
-
-  .header-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  .btn {
-    font-family: inherit; font-size: 12.5px; font-weight: 600;
-    border-radius: 9px; padding: 8px 13px; cursor: pointer;
-    border: 1px solid var(--border); background: var(--surface);
-    color: var(--text); text-decoration: none;
-    display: inline-flex; align-items: center; gap: 6px;
-    transition: all 0.15s ease;
-  }
-  .btn:hover { border-color: var(--border-hover); background: var(--surface-2); }
-  .btn-primary { background: var(--emerald); border-color: var(--emerald); color: #052E16; }
-  .btn-primary:hover { filter: brightness(1.06); background: var(--emerald); border-color: var(--emerald); }
-  .btn-sm { font-size: 11.5px; padding: 5px 10px; border-radius: 7px; }
-  .btn-danger-ghost:hover { color: var(--danger); border-color: var(--danger); background: var(--danger-soft); }
-
-  /* Branch Filter + Breakdown Bar */
   .branch-strip {
     display: flex;
     justify-content: space-between;
@@ -137,19 +14,14 @@
     gap: 12px;
     flex-wrap: wrap;
     padding: 12px 16px;
-    margin-bottom: 18px;
+    margin-bottom: 16px;
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius);
   }
-  .branch-filter-group {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex-wrap: wrap;
-  }
+  .branch-filter-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .branch-filter-btn {
-    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-family: var(--font-mono);
     font-size: 11.5px;
     font-weight: 600;
     padding: 6px 12px;
@@ -161,19 +33,10 @@
     transition: all 0.15s ease;
   }
   .branch-filter-btn:hover { color: var(--text); border-color: var(--border-hover); }
-  .branch-filter-btn.active {
-    background: var(--cyan-soft);
-    border-color: var(--cyan);
-    color: var(--cyan);
-  }
-  .breakdown-chips {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-    align-items: center;
-  }
+  .branch-filter-btn.active { background: var(--cyan-soft); border-color: var(--cyan); color: var(--cyan); }
+  .breakdown-chips { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   .breakdown-chip {
-    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-family: var(--font-mono);
     font-size: 11px;
     padding: 5px 10px;
     border-radius: 8px;
@@ -185,12 +48,11 @@
   .breakdown-chip strong { color: var(--text); }
   .breakdown-chip.has-present strong { color: var(--emerald); }
 
-  /* KPI cards */
   .stats {
     display: grid;
     grid-template-columns: repeat(5, 1fr);
     gap: 14px;
-    margin-bottom: 18px;
+    margin-bottom: 16px;
   }
   @media (max-width: 960px) { .stats { grid-template-columns: repeat(2, 1fr); } }
   @media (max-width: 520px) { .stats { grid-template-columns: 1fr; } }
@@ -203,26 +65,14 @@
     box-shadow: var(--shadow);
   }
   .stat-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
-  .stat-label {
-    font-family: 'JetBrains Mono', Consolas, monospace;
-    font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted);
-  }
-  .stat-badge {
-    font-family: 'JetBrains Mono', Consolas, monospace;
-    font-size: 10px; padding: 2px 7px; border-radius: 999px;
-    background: var(--cyan-soft); color: var(--cyan);
-  }
+  .stat-label { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); }
+  .stat-badge { font-family: var(--font-mono); font-size: 10px; padding: 2px 7px; border-radius: 999px; background: var(--cyan-soft); color: var(--cyan); }
   .stat-badge.green { background: var(--emerald-soft); color: var(--emerald); }
   .stat-badge.amber { background: var(--amber-soft); color: var(--amber); }
   .stat-badge.red { background: var(--danger-soft); color: var(--danger); }
-  .stat-value {
-    font-family: 'JetBrains Mono', Consolas, monospace;
-    font-size: 30px; font-weight: 600; letter-spacing: -0.02em;
-    color: var(--text); font-variant-numeric: tabular-nums;
-  }
+  .stat-value { font-family: var(--font-mono); font-size: 30px; font-weight: 600; letter-spacing: -0.02em; color: var(--text); font-variant-numeric: tabular-nums; }
   .stat-sub { font-size: 11px; color: var(--text-muted); margin-top: 4px; }
 
-  /* Export strip */
   .report-strip {
     display: flex;
     justify-content: space-between;
@@ -230,39 +80,15 @@
     gap: 12px;
     flex-wrap: wrap;
     padding: 12px 16px;
-    margin-bottom: 18px;
+    margin-bottom: 16px;
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius);
   }
-  .report-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .report-label {
-    font-family: 'JetBrains Mono', Consolas, monospace;
-    font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text-muted);
-  }
+  .report-group { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+  .report-label { font-family: var(--font-mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text-muted); }
 
-  .date-input, .search-input, select.mini-select {
-    font-family: 'JetBrains Mono', Consolas, monospace;
-    font-size: 12px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 6px 10px;
-    background: var(--bg);
-    color: var(--text);
-    outline: none;
-  }
-  .search-input { font-family: inherit; width: 220px; }
-  .date-input:focus, .search-input:focus, select.mini-select:focus { border-color: var(--cyan); }
-
-  /* Tabs */
-  .tabs-bar {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    flex-wrap: wrap;
-    margin-bottom: 14px;
-  }
+  .tabs-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
   .tabs {
     display: inline-flex;
     gap: 6px;
@@ -288,169 +114,23 @@
     transition: all 0.15s ease;
   }
   .tab-btn.active { background: var(--surface-2); color: var(--cyan); box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.35); }
-  .tab-count {
-    font-family: 'JetBrains Mono', Consolas, monospace;
-    font-size: 10px;
-    padding: 1px 6px;
-    border-radius: 999px;
-    background: rgba(148, 163, 184, 0.16);
-    color: var(--text);
-  }
-
-  .panel {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 20px;
-    box-shadow: var(--shadow);
-  }
-  .panel-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-    margin-bottom: 14px;
-  }
-  .panel h2 { margin: 0; font-size: 16px; font-weight: 700; }
-
-  .table-wrap { overflow-x: auto; }
-  table.data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  table.data-table th {
-    text-align: left;
-    font-family: 'JetBrains Mono', Consolas, monospace;
-    font-size: 10.5px;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--text-muted);
-    padding: 10px 8px;
-    border-bottom: 1px solid var(--border);
-    white-space: nowrap;
-  }
-  table.data-table td {
-    padding: 11px 8px;
-    border-bottom: 1px solid rgba(148, 163, 184, 0.09);
-    vertical-align: middle;
-  }
-  table.data-table tr:hover td { background: rgba(255, 255, 255, 0.015); }
-
-  .person-cell { display: flex; align-items: center; gap: 10px; }
-  .avatar {
-    width: 32px; height: 32px; border-radius: 9px;
-    background: var(--surface-2); border: 1px solid var(--border); color: var(--cyan);
-    font-family: 'JetBrains Mono', Consolas, monospace; font-size: 11px; font-weight: 600;
-    display: grid; place-items: center; flex-shrink: 0;
-  }
-  .person-name { font-weight: 600; display: block; }
-  .person-meta { font-size: 11px; color: var(--text-muted); }
-
-  .pill {
-    font-family: 'JetBrains Mono', Consolas, monospace;
-    font-size: 10px;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    padding: 3px 8px;
-    border-radius: 999px;
-    background: rgba(148, 163, 184, 0.14);
-    color: var(--text-muted);
-    display: inline-block;
-    white-space: nowrap;
-  }
-  .pill.present { background: var(--emerald-soft); color: var(--emerald); }
-  .pill.late { background: var(--amber-soft); color: var(--amber); }
-  .pill.excused { background: rgba(139, 92, 246, 0.16); color: #C4B5FD; }
-  .pill.checkout { background: var(--cyan-soft); color: var(--cyan); }
-  .pill.face { background: rgba(16, 185, 129, 0.1); color: #34D399; border: 1px solid rgba(16, 185, 129, 0.25); }
-  .pill.manual { background: rgba(245, 158, 11, 0.1); color: var(--amber); border: 1px solid rgba(245, 158, 11, 0.25); }
-
-  .mono { font-family: 'JetBrains Mono', Consolas, monospace; font-size: 12px; color: var(--text-muted); white-space: nowrap; }
-  .actions-cell { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-
-  .empty-state {
-    padding: 32px 12px;
-    text-align: center;
-    color: var(--text-muted);
-    font-size: 13px;
-  }
+  .tab-count { font-family: var(--font-mono); font-size: 10px; padding: 1px 6px; border-radius: 999px; background: rgba(148, 163, 184, 0.16); color: var(--text); }
 
   .chart-wrap { width: 100%; overflow-x: auto; padding: 8px 0; }
   .chart-legend { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 10px; font-size: 12px; color: var(--text-muted); }
   .legend-item { display: inline-flex; align-items: center; gap: 6px; }
   .legend-swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
 
-  /* Modals */
-  .modal-backdrop {
-    position: fixed; inset: 0; background: rgba(5, 8, 15, 0.78); backdrop-filter: blur(5px);
-    display: none; align-items: center; justify-content: center; padding: 20px; z-index: 60;
+  .history-kpis {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+    margin-bottom: 14px;
   }
-  .modal-backdrop.open { display: flex; }
-  .modal-card {
-    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
-    padding: 22px; max-width: 480px; width: 100%; box-shadow: var(--shadow);
-  }
-  .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
-  .modal-head h3 { margin: 0; font-size: 18px; }
-  .form-group { margin-bottom: 14px; }
-  .form-group label {
-    display: flex; justify-content: space-between; align-items: center;
-    font-family: 'JetBrains Mono', Consolas, monospace;
-    font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em;
-    color: var(--text-muted); margin-bottom: 6px;
-  }
-  .form-group input[type="time"],
-  .form-group input[type="number"],
-  .form-group input[type="text"] {
-    width: 100%; padding: 9px 11px; border-radius: 8px;
-    border: 1px solid var(--border); background: var(--bg); color: var(--text);
-    font-family: inherit; font-size: 13px;
-  }
-  .form-group input[type="range"] { width: 100%; accent-color: var(--cyan); }
-  .switch-row {
-    display: flex; justify-content: space-between; align-items: center; gap: 12px;
-    padding: 11px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg);
-    margin-bottom: 12px;
-  }
-  .switch-title { font-size: 13px; font-weight: 600; display: block; }
-  .switch-sub { font-size: 11.5px; color: var(--text-muted); display: block; }
-  .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
-  .btn-danger { background: var(--danger); border-color: var(--danger); color: #fff; font-weight: 600; padding: 8px 14px; border-radius: 8px; border: none; cursor: pointer; }
-  .settings-msg { font-family: 'JetBrains Mono', Consolas, monospace; font-size: 12px; min-height: 18px; color: var(--emerald); }
-  .settings-msg.error { color: var(--danger); }
-
-  /* Edit Modal Branch Pills */
-  .branch-pills { display: flex; gap: 8px; flex-wrap: wrap; }
-  .branch-pill { position: relative; cursor: pointer; }
-  .branch-pill input[type="radio"] { position: absolute; opacity: 0; pointer-events: none; }
-  .branch-pill span {
-    display: inline-flex; align-items: center; justify-content: center;
-    font-family: 'JetBrains Mono', Consolas, monospace;
-    font-size: 12px; font-weight: 600;
-    padding: 7px 14px; border-radius: 999px;
-    border: 1px solid var(--border); background: var(--bg); color: var(--text-muted);
-    transition: all 0.15s ease;
-  }
-  .branch-pill input[type="radio"]:checked + span {
-    background: var(--cyan-soft); border-color: var(--cyan); color: var(--cyan);
-  }
-
-  footer.footer { margin-top: 30px; text-align: center; font-size: 12px; color: var(--text-muted); }
-
-  #print-report { display: none; }
-  @media print {
-    body { background: #fff !important; color: #0F172A !important; padding: 12px !important; }
-    .no-print { display: none !important; }
-    #print-report { display: block !important; font-family: 'Segoe UI', system-ui, sans-serif; }
-    #print-report h1 { font-size: 22px; margin: 0 0 4px; color: #0F172A; }
-    #print-report .pr-meta { font-size: 12px; color: #475569; margin-bottom: 16px; }
-    #print-report .pr-kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 18px; }
-    #print-report .pr-kpi { border: 1px solid #CBD5E1; border-radius: 6px; padding: 8px 10px; }
-    #print-report .pr-kpi span { display: block; font-size: 10px; text-transform: uppercase; color: #475569; }
-    #print-report .pr-kpi strong { font-size: 18px; color: #0F172A; }
-    #print-report h2 { font-size: 14px; margin: 16px 0 8px; color: #0F172A; }
-    #print-report table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
-    #print-report th, #print-report td { border: 1px solid #CBD5E1; padding: 6px 8px; text-align: left; }
-    #print-report th { background: #F1F5F9; font-weight: 600; }
-  }
+  @media (max-width: 600px) { .history-kpis { grid-template-columns: repeat(2, 1fr); } }
+  .hkpi { background: var(--bg); border: 1px solid var(--border); border-radius: 9px; padding: 9px 10px; }
+  .hkpi span { display: block; font-family: var(--font-mono); font-size: 10px; text-transform: uppercase; color: var(--text-muted); }
+  .hkpi strong { font-family: var(--font-mono); font-size: 18px; color: var(--text); }
 </style>
 </head>
 <body>
@@ -469,6 +149,7 @@
       </span>
     </a>
     <div class="top-right">
+      <span class="nav-clock" id="nav-clock">--</span>
       <span class="engine-pill" id="ai-engine-pill"><span class="dot"></span><span id="ai-engine-text">Warming AI…</span></span>
       <nav class="topnav">
         <a href="/" class="active">Dashboard</a>
@@ -513,7 +194,7 @@
     </div>
     <div class="stat-card">
       <div class="stat-top">
-        <span class="stat-label">Present Today</span>
+        <span class="stat-label">Present</span>
         <span class="stat-badge green">LIVE</span>
       </div>
       <div class="stat-value" id="stat-present">0</div>
@@ -521,15 +202,15 @@
     </div>
     <div class="stat-card">
       <div class="stat-top">
-        <span class="stat-label">Late Today</span>
+        <span class="stat-label">Late</span>
         <span class="stat-badge amber">CUTOFF</span>
       </div>
       <div class="stat-value" id="stat-late">0</div>
-      <div class="stat-sub" id="stat-cutoff-sub">After cutoff</div>
+      <div class="stat-sub" id="stat-cutoff-sub">Cutoff 09:30</div>
     </div>
     <div class="stat-card">
       <div class="stat-top">
-        <span class="stat-label">Absent Today</span>
+        <span class="stat-label">Absent</span>
         <span class="stat-badge red">MISSING</span>
       </div>
       <div class="stat-value" id="stat-absent">0</div>
@@ -547,8 +228,11 @@
 
   <div class="report-strip">
     <div class="report-group">
-      <span class="report-label">Active Date</span>
+      <span class="report-label">Date</span>
+      <button type="button" class="btn btn-sm" id="date-prev-btn" title="Previous day">&lt; Prev</button>
       <input type="date" class="date-input" id="date-picker" aria-label="Filter attendance by date">
+      <button type="button" class="btn btn-sm" id="date-next-btn" title="Next day">Next &gt;</button>
+      <button type="button" class="btn btn-sm" id="date-today-btn">Today</button>
     </div>
     <div class="report-group">
       <span class="report-label">Range CSV</span>
@@ -565,7 +249,7 @@
         Arrivals Log <span class="tab-count" id="count-arrivals">0</span>
       </button>
       <button type="button" class="tab-btn" data-tab="absent">
-        Absent Today <span class="tab-count" id="count-absent">0</span>
+        Absent <span class="tab-count" id="count-absent">0</span>
       </button>
       <button type="button" class="tab-btn" data-tab="roster">
         Enrolled Roster <span class="tab-count" id="count-roster">0</span>
@@ -577,7 +261,6 @@
     <input type="search" class="search-input" id="table-search" placeholder="Search name, roll no, branch…" aria-label="Search table">
   </div>
 
-  <!-- Tab 1: Arrivals Log -->
   <section class="panel tab-panel" id="tab-arrivals">
     <div class="panel-head">
       <h2>Arrivals Log</h2>
@@ -586,25 +269,22 @@
     <div class="table-wrap" id="arrivals-table-wrap"></div>
   </section>
 
-  <!-- Tab 2: Absent Today -->
   <section class="panel tab-panel" id="tab-absent" style="display:none;">
     <div class="panel-head">
       <h2>Absent Students (No Scan Recorded)</h2>
-      <span class="mono">Quick manual override logged with audit method = manual</span>
+      <span class="mono">Manual overrides logged with audit method = manual</span>
     </div>
     <div class="table-wrap" id="absent-table-wrap"></div>
   </section>
 
-  <!-- Tab 3: Enrolled Roster -->
   <section class="panel tab-panel" id="tab-roster" style="display:none;">
     <div class="panel-head">
       <h2>Enrolled Roster &amp; 30-Day Consistency</h2>
-      <a href="/enroll" class="btn btn-sm">+ Register Student</a>
+      <a href="/enroll" class="btn btn-sm btn-cyan">+ Register Student</a>
     </div>
     <div class="table-wrap" id="roster-table-wrap"></div>
   </section>
 
-  <!-- Tab 4: 7-Day Trends -->
   <section class="panel tab-panel" id="tab-trends" style="display:none;">
     <div class="panel-head">
       <h2>7-Day Attendance Trends (SQLite Telemetry)</h2>
@@ -634,7 +314,72 @@
   <table id="pr-abs-table"></table>
 </section>
 
-<!-- Edit Member Modal -->
+<!-- Attendance Status Override Modal -->
+<div class="modal-backdrop no-print" id="override-modal">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3>Edit Attendance Status</h3>
+      <button type="button" class="btn btn-sm" id="close-override-btn">Close</button>
+    </div>
+    <p id="override-student-meta" class="mono" style="margin:0 0 14px;"></p>
+    <form id="override-form">
+      <input type="hidden" id="override-record-id">
+      <div class="form-group">
+        <label>Status</label>
+        <div class="branch-pills" role="radiogroup" aria-label="Attendance status">
+          <label class="branch-pill">
+            <input type="radio" name="override-status" value="Present">
+            <span>Present (On-Time)</span>
+          </label>
+          <label class="branch-pill">
+            <input type="radio" name="override-status" value="Late">
+            <span>Late</span>
+          </label>
+          <label class="branch-pill">
+            <input type="radio" name="override-status" value="Excused">
+            <span>Excused</span>
+          </label>
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="override-reason-input">Override Reason (Audit Trail)</label>
+        <div class="reason-chips" id="reason-chips">
+          <button type="button" class="reason-chip" data-reason="Bus Delay">Bus Delay</button>
+          <button type="button" class="reason-chip" data-reason="Medical">Medical</button>
+          <button type="button" class="reason-chip" data-reason="Faculty Permission">Faculty Permission</button>
+          <button type="button" class="reason-chip" data-reason="Official Event">Official Event</button>
+          <button type="button" class="reason-chip" data-reason="Technical Issue">Technical Issue</button>
+        </div>
+        <input type="text" id="override-reason-input" placeholder="Optional custom reason…">
+      </div>
+      <div class="settings-msg" id="override-msg"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn" id="cancel-override-btn">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Status</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Student Attendance History Modal -->
+<div class="modal-backdrop no-print" id="history-modal">
+  <div class="modal-card wide">
+    <div class="modal-head">
+      <div>
+        <h3 id="hist-title">Student Attendance History</h3>
+        <span class="mono" id="hist-subtitle"></span>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <a href="/enroll" class="btn btn-sm btn-cyan" id="hist-reimage-link">Re-Image Poses</a>
+        <button type="button" class="btn btn-sm" id="close-history-btn">Close</button>
+      </div>
+    </div>
+    <div class="history-kpis" id="hist-kpis"></div>
+    <div class="table-wrap" style="max-height:360px;overflow-y:auto;" id="hist-table-wrap"></div>
+  </div>
+</div>
+
+<!-- Edit Student Modal -->
 <div class="modal-backdrop no-print" id="edit-member-modal">
   <div class="modal-card">
     <div class="modal-head">
@@ -680,7 +425,7 @@
     </div>
     <form id="settings-form">
       <div class="form-group">
-        <label for="set-start-time">Work Start Time (24h)</label>
+        <label for="set-start-time">Late Cutoff Time (24h)</label>
         <input type="time" id="set-start-time" required>
       </div>
       <div class="form-group">
@@ -724,15 +469,16 @@
 <!-- Confirm Delete Modal -->
 <div class="modal-backdrop no-print" id="confirm-modal">
   <div class="modal-card">
-    <h3 id="confirm-title">Confirm Action</h3>
-    <p id="confirm-body" style="color:var(--text-muted);font-size:13px;line-height:1.5;margin:8px 0 18px;"></p>
+    <div class="modal-head"><h3 id="confirm-title">Confirm Action</h3></div>
+    <p id="confirm-body" style="color:var(--text-muted);font-size:13px;line-height:1.5;margin:0 0 18px;"></p>
     <div class="modal-actions">
       <button type="button" class="btn" id="confirm-cancel-btn">Cancel</button>
-      <button type="button" class="btn-danger" id="confirm-ok-btn">Delete</button>
+      <button type="button" class="btn btn-danger" id="confirm-ok-btn">Delete</button>
     </div>
   </div>
 </div>
 
+<script src="/static/js/app.js"></script>
 <script>
 let activeTab = 'arrivals';
 let activeBranch = 'ALL';
@@ -744,66 +490,19 @@ let cachedSettings = null;
 let cachedTrends = [];
 let confirmCallback = null;
 
-function localDateIso(offsetDays = 0) {
-  const now = new Date();
-  now.setDate(now.getDate() + offsetDays);
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
+// Change-detection signatures prevent periodic table flicker
+let lastArrivalsSig = '';
+let lastAbsentSig = '';
+let lastRosterSig = '';
+let lastTrendsSig = '';
 
-function initials(name) {
-  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return '?';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-}
-
-function formatTime(iso) {
-  if (!iso) return '—';
-  const d = new Date(iso.replace(' ', 'T'));
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-}
-
-function timeAgo(iso) {
-  if (!iso) return 'never seen';
-  const then = new Date(iso.replace(' ', 'T'));
-  const diffMin = Math.round((Date.now() - then.getTime()) / 60000);
-  if (diffMin < 1) return 'just now';
-  if (diffMin < 60) return `${diffMin}m ago`;
-  const diffHr = Math.round(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}h ago`;
-  return then.toLocaleDateString();
-}
-
-function escapeHtml(str) {
-  const div = document.createElement('div');
-  div.textContent = str == null ? '' : String(str);
-  return div.innerHTML;
-}
+const datePicker = document.getElementById('date-picker');
+const rangeStart = document.getElementById('range-start');
+const rangeEnd = document.getElementById('range-end');
+const tableSearch = document.getElementById('table-search');
 
 function branchParam() {
   return activeBranch && activeBranch !== 'ALL' ? `&branch=${encodeURIComponent(activeBranch)}` : '';
-}
-
-async function pollHealth() {
-  try {
-    const res = await fetch('/api/health');
-    const data = await res.json();
-    const pill = document.getElementById('ai-engine-pill');
-    const txt = document.getElementById('ai-engine-text');
-    if (data.ready) {
-      pill.classList.add('ready');
-      txt.textContent = 'AI Engine Ready';
-    } else {
-      pill.classList.remove('ready');
-      txt.textContent = data.warming_up ? 'Warming AI…' : 'AI Standby';
-      setTimeout(pollHealth, 1200);
-    }
-  } catch {
-    setTimeout(pollHealth, 2500);
-  }
 }
 
 function openConfirmModal(title, body, onConfirm) {
@@ -824,6 +523,26 @@ document.getElementById('confirm-ok-btn').addEventListener('click', async () => 
   if (cb) await cb();
 });
 
+// ---- Date Navigator ----
+function setActiveDate(dateIso) {
+  datePicker.value = dateIso;
+  lastArrivalsSig = '';
+  lastAbsentSig = '';
+  lastTrendsSig = '';
+  refreshAll();
+}
+
+document.getElementById('date-prev-btn').addEventListener('click', () => {
+  setActiveDate(VA.shiftDateIso(datePicker.value || VA.localDateIso(), -1));
+});
+document.getElementById('date-next-btn').addEventListener('click', () => {
+  setActiveDate(VA.shiftDateIso(datePicker.value || VA.localDateIso(), 1));
+});
+document.getElementById('date-today-btn').addEventListener('click', () => {
+  setActiveDate(VA.localDateIso());
+});
+datePicker.addEventListener('change', () => setActiveDate(datePicker.value || VA.localDateIso()));
+
 // ---- Branch Filter & Breakdown ----
 function setActiveBranch(branch) {
   activeBranch = branch;
@@ -831,6 +550,10 @@ function setActiveBranch(branch) {
     btn.classList.toggle('active', btn.dataset.branch === branch);
   });
   document.getElementById('badge-branch').textContent = branch;
+  lastArrivalsSig = '';
+  lastAbsentSig = '';
+  lastRosterSig = '';
+  lastTrendsSig = '';
   refreshAll();
 }
 
@@ -845,8 +568,8 @@ function renderBranchBreakdown(breakdown) {
     return;
   }
   bar.innerHTML = breakdown.map(b => `
-    <button type="button" class="breakdown-chip ${b.present > 0 ? 'has-present' : ''}" data-branch="${escapeHtml(b.branch)}">
-      ${escapeHtml(b.branch)}: <strong>${b.present}/${b.enrolled}</strong>
+    <button type="button" class="breakdown-chip ${b.present > 0 ? 'has-present' : ''}" data-branch="${VA.escapeHtml(b.branch)}">
+      ${VA.escapeHtml(b.branch)}: <strong>${b.present}/${b.enrolled}</strong>
     </button>
   `).join('');
   bar.querySelectorAll('.breakdown-chip').forEach(chip => {
@@ -856,7 +579,7 @@ function renderBranchBreakdown(breakdown) {
 
 // ---- Data Loaders ----
 async function refreshSummary() {
-  const date = document.getElementById('date-picker').value || localDateIso();
+  const date = datePicker.value || VA.localDateIso();
   const res = await fetch(`/api/summary?date=${encodeURIComponent(date)}${branchParam()}`);
   const data = await res.json();
   cachedSummary = data;
@@ -868,59 +591,89 @@ async function refreshSummary() {
   document.getElementById('stat-absent').textContent = data.absent_today;
   document.getElementById('stat-excused-sub').textContent = `${data.excused_today} excused`;
   document.getElementById('stat-rate').textContent = `${data.attendance_rate_pct}%`;
-  document.getElementById('last-scan').textContent = data.last_scan ? formatTime(data.last_scan) : '—';
+  document.getElementById('last-scan').textContent = data.last_scan ? VA.formatTime(data.last_scan) : '—';
   renderBranchBreakdown(data.branch_breakdown);
 }
 
-async function refreshArrivals() {
-  const date = document.getElementById('date-picker').value || localDateIso();
+async function refreshArrivals(forceRender = false) {
+  const date = datePicker.value || VA.localDateIso();
   document.getElementById('arrivals-date-label').textContent =
     activeBranch === 'ALL' ? date : `${date} · ${activeBranch}`;
   const res = await fetch(`/api/attendance?date=${encodeURIComponent(date)}${branchParam()}`);
-  cachedArrivals = await res.json();
+  const rows = await res.json();
+  const sig = JSON.stringify(rows) + '|' + tableSearch.value;
+  if (!forceRender && sig === lastArrivalsSig) return;
+  lastArrivalsSig = sig;
+  cachedArrivals = rows;
   document.getElementById('count-arrivals').textContent = String(cachedArrivals.length);
   renderArrivals();
 }
 
-async function refreshAbsent() {
-  const date = document.getElementById('date-picker').value || localDateIso();
+async function refreshAbsent(forceRender = false) {
+  const date = datePicker.value || VA.localDateIso();
   const res = await fetch(`/api/attendance/absent?date=${encodeURIComponent(date)}${branchParam()}`);
-  cachedAbsent = await res.json();
+  const rows = await res.json();
+  const sig = JSON.stringify(rows) + '|' + tableSearch.value;
+  if (!forceRender && sig === lastAbsentSig) return;
+  lastAbsentSig = sig;
+  cachedAbsent = rows;
   document.getElementById('count-absent').textContent = String(cachedAbsent.length);
   renderAbsent();
 }
 
-async function refreshRoster() {
+async function refreshRoster(forceRender = false) {
   const q = activeBranch !== 'ALL' ? `?branch=${encodeURIComponent(activeBranch)}` : '';
   const res = await fetch(`/api/roster${q}`);
-  cachedRoster = await res.json();
+  const rows = await res.json();
+  const sig = JSON.stringify(rows) + '|' + tableSearch.value;
+  if (!forceRender && sig === lastRosterSig) return;
+  lastRosterSig = sig;
+  cachedRoster = rows;
   document.getElementById('count-roster').textContent = String(cachedRoster.length);
   renderRoster();
 }
 
-async function refreshTrends() {
-  const date = document.getElementById('date-picker').value || localDateIso();
+async function refreshTrends(forceRender = false) {
+  const date = datePicker.value || VA.localDateIso();
   const res = await fetch(`/api/attendance/trends?days=7&end=${encodeURIComponent(date)}${branchParam()}`);
-  cachedTrends = await res.json();
+  const rows = await res.json();
+  const sig = JSON.stringify(rows);
+  if (!forceRender && sig === lastTrendsSig) return;
+  lastTrendsSig = sig;
+  cachedTrends = rows;
   renderTrends();
 }
 
 async function loadSettings() {
   const res = await fetch('/api/settings');
   cachedSettings = await res.json();
-  document.getElementById('stat-cutoff-sub').textContent =
-    `Start ${cachedSettings.work_start_time} (+${cachedSettings.late_grace_minutes}m)`;
+  const grace = Number(cachedSettings.late_grace_minutes || 0);
+  document.getElementById('stat-cutoff-sub').textContent = grace > 0
+    ? `Cutoff ${cachedSettings.work_start_time} (+${grace}m)`
+    : `Cutoff ${cachedSettings.work_start_time} sharp`;
 }
 
 // ---- Renderers ----
 function searchQuery() {
-  return document.getElementById('table-search').value.trim().toLowerCase();
+  return tableSearch.value.trim().toLowerCase();
 }
 
 function statusPillClass(status) {
   if (status === 'Late') return 'late';
   if (status === 'Excused') return 'excused';
   return 'present';
+}
+
+function formatOverrideNote(r) {
+  const parts = [];
+  if (r.original_status && r.original_status !== r.status) {
+    parts.push(`Was ${r.original_status}`);
+  }
+  if (r.override_reason) {
+    parts.push(r.override_reason);
+  }
+  if (parts.length === 0) return '';
+  return `<span class="override-note" title="${VA.escapeHtml(parts.join(' • '))}">${VA.escapeHtml(parts.join(' • '))}</span>`;
 }
 
 function renderArrivals() {
@@ -932,6 +685,7 @@ function renderArrivals() {
         (r.roll_no || '').toLowerCase().includes(q) ||
         (r.branch || '').toLowerCase().includes(q) ||
         (r.status || '').toLowerCase().includes(q) ||
+        (r.override_reason || '').toLowerCase().includes(q) ||
         (r.method || '').toLowerCase().includes(q)
       )
     : cachedArrivals;
@@ -964,17 +718,20 @@ function renderArrivals() {
           <tr data-id="${r.id}">
             <td>
               <div class="person-cell">
-                <span class="avatar">${escapeHtml(initials(r.name))}</span>
-                <span class="person-name">${escapeHtml(r.name)}</span>
+                <span class="avatar">${VA.escapeHtml(VA.initials(r.name))}</span>
+                <button type="button" class="person-link hist-trigger" data-pid="${r.person_id}">${VA.escapeHtml(r.name)}</button>
               </div>
             </td>
-            <td class="mono">${escapeHtml(r.roll_no || '—')}</td>
-            <td><span class="pill">${escapeHtml(r.branch || '—')}</span></td>
             <td>
-              <span class="pill ${statusPillClass(r.status)}">${escapeHtml(r.status)}</span>
-              ${r.check_out_time ? '<span class="pill checkout" style="margin-left:4px;">Checked Out</span>' : ''}
+              <button type="button" class="person-link mono hist-trigger" data-pid="${r.person_id}">${VA.escapeHtml(r.roll_no || '—')}</button>
             </td>
-            <td class="mono">${formatTime(r.check_in_time)}</td>
+            <td><span class="pill">${VA.escapeHtml(r.branch || '—')}</span></td>
+            <td>
+              <span class="pill ${statusPillClass(r.status)}">${VA.escapeHtml(r.status)}</span>
+              ${r.check_out_time ? '<span class="pill checkout" style="margin-left:4px;">Checked Out</span>' : ''}
+              ${formatOverrideNote(r)}
+            </td>
+            <td class="mono">${VA.formatTime(r.check_in_time)}</td>
             <td class="mono">${r.confidence != null ? r.confidence + '%' : '—'}</td>
             <td>
               <span class="pill ${r.method === 'manual' ? 'manual' : 'face'}">
@@ -983,12 +740,10 @@ function renderArrivals() {
             </td>
             <td>
               <div class="actions-cell">
-                <select class="mini-select status-edit" aria-label="Change status for ${escapeHtml(r.name)}">
-                  <option value="Present" ${r.status === 'Present' ? 'selected' : ''}>Present</option>
-                  <option value="Late" ${r.status === 'Late' ? 'selected' : ''}>Late</option>
-                  <option value="Excused" ${r.status === 'Excused' ? 'selected' : ''}>Excused</option>
-                </select>
-                <button type="button" class="btn btn-sm btn-danger-ghost del-att-btn">Delete</button>
+                <button type="button" class="btn btn-sm ${r.status === 'Late' ? 'btn-amber' : ''} open-override-btn" data-id="${r.id}">
+                  ${r.status === 'Late' ? 'Waive Late' : 'Edit Status'}
+                </button>
+                <button type="button" class="btn btn-sm btn-danger-ghost del-att-btn" data-id="${r.id}">Delete</button>
               </div>
             </td>
           </tr>
@@ -997,23 +752,27 @@ function renderArrivals() {
     </table>
   `;
 
-  wrap.querySelectorAll('tr[data-id]').forEach(tr => {
-    const id = tr.dataset.id;
-    tr.querySelector('.status-edit').addEventListener('change', async (e) => {
-      await fetch(`/api/attendance/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: e.target.value })
-      });
-      refreshAll();
+  wrap.querySelectorAll('.hist-trigger').forEach(btn => {
+    btn.addEventListener('click', () => openHistoryModal(Number(btn.dataset.pid)));
+  });
+
+  wrap.querySelectorAll('.open-override-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const rec = cachedArrivals.find(x => x.id === Number(btn.dataset.id));
+      if (rec) openOverrideModal(rec);
     });
-    tr.querySelector('.del-att-btn').addEventListener('click', () => {
+  });
+
+  wrap.querySelectorAll('.del-att-btn').forEach(btn => {
+    const id = btn.dataset.id;
+    btn.addEventListener('click', () => {
       openConfirmModal(
         'Delete Attendance Record',
-        'Remove this attendance log entry? The student will appear in Absent Today until marked again.',
+        'Remove this attendance log entry? The student will appear in Absent until marked again.',
         async () => {
           await fetch(`/api/attendance/${id}`, { method: 'DELETE' });
-          refreshAll();
+          VA.toast('Attendance record deleted.', 'info');
+          refreshAll(true);
         }
       );
     });
@@ -1056,12 +815,12 @@ function renderAbsent() {
           <tr>
             <td>
               <div class="person-cell">
-                <span class="avatar">${escapeHtml(initials(r.name))}</span>
-                <span class="person-name">${escapeHtml(r.name)}</span>
+                <span class="avatar">${VA.escapeHtml(VA.initials(r.name))}</span>
+                <button type="button" class="person-link hist-trigger" data-pid="${r.id}">${VA.escapeHtml(r.name)}</button>
               </div>
             </td>
-            <td class="mono">${escapeHtml(r.roll_no || '—')}</td>
-            <td><span class="pill">${escapeHtml(r.branch || '—')}</span></td>
+            <td class="mono">${VA.escapeHtml(r.roll_no || '—')}</td>
+            <td><span class="pill">${VA.escapeHtml(r.branch || '—')}</span></td>
             <td class="mono">${r.embedding_count} pose${r.embedding_count === 1 ? '' : 's'}</td>
             <td>
               <div class="actions-cell">
@@ -1075,9 +834,13 @@ function renderAbsent() {
     </table>
   `;
 
+  wrap.querySelectorAll('.hist-trigger').forEach(btn => {
+    btn.addEventListener('click', () => openHistoryModal(Number(btn.dataset.pid)));
+  });
+
   wrap.querySelectorAll('.manual-mark-btn').forEach(btn => {
     btn.addEventListener('click', async () => {
-      const date = document.getElementById('date-picker').value || localDateIso();
+      const date = datePicker.value || VA.localDateIso();
       await fetch('/api/attendance/manual', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1087,7 +850,8 @@ function renderAbsent() {
           status: btn.dataset.status
         })
       });
-      refreshAll();
+      VA.toast(`Marked ${btn.dataset.status} manually.`, 'success');
+      refreshAll(true);
     });
   });
 }
@@ -1130,18 +894,20 @@ function renderRoster() {
           <tr data-pid="${r.id}">
             <td>
               <div class="person-cell">
-                <span class="avatar">${escapeHtml(initials(r.name))}</span>
+                <span class="avatar">${VA.escapeHtml(VA.initials(r.name))}</span>
                 <div>
-                  <span class="person-name">${escapeHtml(r.name)}</span>
-                  <span class="person-meta">Last seen: ${timeAgo(r.last_seen)}</span>
+                  <button type="button" class="person-link hist-trigger" data-pid="${r.id}">${VA.escapeHtml(r.name)}</button>
+                  <span class="person-meta">Last seen: ${VA.timeAgo(r.last_seen)}</span>
                 </div>
               </div>
             </td>
-            <td class="mono">${escapeHtml(r.roll_no || '—')}</td>
-            <td><span class="pill">${escapeHtml(r.branch || '—')}</span></td>
+            <td>
+              <button type="button" class="person-link mono hist-trigger" data-pid="${r.id}">${VA.escapeHtml(r.roll_no || '—')}</button>
+            </td>
+            <td><span class="pill">${VA.escapeHtml(r.branch || '—')}</span></td>
             <td>
               <span class="pill ${r.status_today === 'Present' ? 'present' : (r.status_today === 'Late' ? 'late' : (r.status_today === 'Excused' ? 'excused' : ''))}">
-                ${escapeHtml(r.checked_out_today ? 'Checked Out' : r.status_today)}
+                ${VA.escapeHtml(r.checked_out_today ? 'Checked Out' : r.status_today)}
               </span>
             </td>
             <td><span class="pill">${r.embedding_count} pose${r.embedding_count === 1 ? '' : 's'}</span></td>
@@ -1149,7 +915,8 @@ function renderRoster() {
             <td>
               <div class="actions-cell">
                 <button type="button" class="btn btn-sm edit-member-btn" data-pid="${r.id}">Edit</button>
-                <button type="button" class="btn btn-sm btn-danger-ghost del-member-btn" data-name="${escapeHtml(r.name)}">Delete</button>
+                <a href="/enroll?reimage=${r.id}" class="btn btn-sm">Re-Image</a>
+                <button type="button" class="btn btn-sm btn-danger-ghost del-member-btn" data-name="${VA.escapeHtml(r.name)}">Delete</button>
               </div>
             </td>
           </tr>
@@ -1157,6 +924,10 @@ function renderRoster() {
       </tbody>
     </table>
   `;
+
+  wrap.querySelectorAll('.hist-trigger').forEach(btn => {
+    btn.addEventListener('click', () => openHistoryModal(Number(btn.dataset.pid)));
+  });
 
   wrap.querySelectorAll('.edit-member-btn').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -1174,7 +945,8 @@ function renderRoster() {
         `Delete "${targetName}"? This permanently deletes their face embeddings and attendance history.`,
         async () => {
           await fetch(`/api/people/${encodeURIComponent(targetName)}`, { method: 'DELETE' });
-          refreshAll();
+          VA.toast(`Deleted ${targetName}.`, 'info');
+          refreshAll(true);
         }
       );
     });
@@ -1209,7 +981,7 @@ function renderTrends() {
     const y = padT + plotH - (plotH * i) / ticks;
     gridLines += `
       <line x1="${padL}" y1="${y}" x2="${svgW - padR}" y2="${y}" stroke="rgba(148,163,184,0.14)" stroke-dasharray="3 3" />
-      <text x="${padL - 8}" y="${y + 4}" text-anchor="end" fill="#94A3B8" font-size="10" font-family="JetBrains Mono, monospace">${val}</text>
+      <text x="${padL - 8}" y="${y + 4}" text-anchor="end" fill="#94A3B8" font-size="10" font-family="Cascadia Mono, monospace">${val}</text>
     `;
   }
 
@@ -1232,7 +1004,7 @@ function renderTrends() {
         <rect x="${cx + barW * 0.6}" y="${baseY - hAbsent}" width="${barW}" height="${Math.max(0, hAbsent)}" rx="3" fill="#EF4444" opacity="0.85">
           <title>${d.date}: ${d.absent} Absent</title>
         </rect>
-        <text x="${cx}" y="${baseY + 18}" text-anchor="middle" fill="#94A3B8" font-size="10.5" font-family="JetBrains Mono, monospace">${escapeHtml(d.label)}</text>
+        <text x="${cx}" y="${baseY + 18}" text-anchor="middle" fill="#94A3B8" font-size="10.5" font-family="Cascadia Mono, monospace">${VA.escapeHtml(d.label)}</text>
       </g>
     `;
   });
@@ -1248,19 +1020,12 @@ function renderTrends() {
   tblWrap.innerHTML = `
     <table class="data-table">
       <thead>
-        <tr>
-          <th>Date</th>
-          <th>Enrolled</th>
-          <th>Present</th>
-          <th>Late</th>
-          <th>Excused</th>
-          <th>Absent</th>
-        </tr>
+        <tr><th>Date</th><th>Enrolled</th><th>Present</th><th>Late</th><th>Excused</th><th>Absent</th></tr>
       </thead>
       <tbody>
         ${cachedTrends.map(d => `
           <tr>
-            <td class="mono">${escapeHtml(d.date)} (${escapeHtml(d.short_day)})</td>
+            <td class="mono">${VA.escapeHtml(d.date)} (${VA.escapeHtml(d.short_day)})</td>
             <td class="mono">${d.total_enrolled}</td>
             <td class="mono" style="color:var(--emerald);">${d.present}</td>
             <td class="mono" style="color:var(--amber);">${d.late}</td>
@@ -1271,6 +1036,120 @@ function renderTrends() {
       </tbody>
     </table>
   `;
+}
+
+// ---- Attendance Override Modal ----
+const overrideModal = document.getElementById('override-modal');
+const overrideReasonInput = document.getElementById('override-reason-input');
+const overrideMsg = document.getElementById('override-msg');
+
+function openOverrideModal(rec) {
+  document.getElementById('override-record-id').value = rec.id;
+  document.getElementById('override-student-meta').textContent =
+    `${rec.name} • ${rec.roll_no || 'No Roll'} • ${rec.branch || 'No Branch'} · Marked at ${VA.formatTime(rec.check_in_time)}`;
+
+  const defaultStatus = rec.status === 'Late' ? 'Present' : rec.status;
+  document.querySelectorAll('input[name="override-status"]').forEach(r => {
+    r.checked = r.value === defaultStatus;
+  });
+  overrideReasonInput.value = rec.override_reason || '';
+  document.querySelectorAll('#reason-chips .reason-chip').forEach(c => {
+    c.classList.toggle('active', c.dataset.reason === overrideReasonInput.value);
+  });
+  overrideMsg.textContent = '';
+  overrideMsg.className = 'settings-msg';
+  overrideModal.classList.add('open');
+}
+
+document.querySelectorAll('#reason-chips .reason-chip').forEach(chip => {
+  chip.addEventListener('click', () => {
+    overrideReasonInput.value = chip.dataset.reason;
+    document.querySelectorAll('#reason-chips .reason-chip').forEach(c => {
+      c.classList.toggle('active', c === chip);
+    });
+  });
+});
+
+function closeOverrideModal() { overrideModal.classList.remove('open'); }
+document.getElementById('close-override-btn').addEventListener('click', closeOverrideModal);
+document.getElementById('cancel-override-btn').addEventListener('click', closeOverrideModal);
+
+document.getElementById('override-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const recordId = Number(document.getElementById('override-record-id').value);
+  const checkedStatus = document.querySelector('input[name="override-status"]:checked');
+  const status = checkedStatus ? checkedStatus.value : 'Present';
+  const override_reason = overrideReasonInput.value.trim();
+
+  overrideMsg.textContent = 'Saving…';
+  overrideMsg.className = 'settings-msg';
+
+  const res = await fetch(`/api/attendance/${recordId}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status, override_reason })
+  });
+  const data = await res.json();
+  if (data.ok) {
+    VA.toast(`Updated status to ${status}.`, 'success');
+    refreshAll(true);
+    closeOverrideModal();
+  } else {
+    overrideMsg.textContent = data.error || 'Could not update status.';
+    overrideMsg.className = 'settings-msg error';
+  }
+});
+
+// ---- Student History Modal ----
+const historyModal = document.getElementById('history-modal');
+document.getElementById('close-history-btn').addEventListener('click', () => historyModal.classList.remove('open'));
+
+async function openHistoryModal(personId) {
+  const res = await fetch(`/api/roster/${personId}/history`);
+  const data = await res.json();
+  if (!data.ok) {
+    VA.toast(data.error || 'Could not load student history.', 'error');
+    return;
+  }
+  const p = data.person;
+  const s = data.stats;
+  document.getElementById('hist-title').textContent = p.name;
+  document.getElementById('hist-subtitle').textContent =
+    `${p.roll_no || 'No Roll'} • ${p.branch || 'No Branch'} • ${p.embedding_count} pose${p.embedding_count === 1 ? '' : 's'} saved`;
+  document.getElementById('hist-reimage-link').href = `/enroll?reimage=${p.id}`;
+
+  document.getElementById('hist-kpis').innerHTML = `
+    <div class="hkpi"><span>Marked Days</span><strong>${s.total_days_marked}</strong></div>
+    <div class="hkpi"><span>Present</span><strong style="color:var(--emerald);">${s.present_count}</strong></div>
+    <div class="hkpi"><span>Late</span><strong style="color:var(--amber);">${s.late_count}</strong></div>
+    <div class="hkpi"><span>Excused</span><strong style="color:#C4B5FD;">${s.excused_count}</strong></div>
+    <div class="hkpi"><span>Attendance %</span><strong>${s.attendance_pct}%</strong></div>
+  `;
+
+  const tblWrap = document.getElementById('hist-table-wrap');
+  if (data.history.length === 0) {
+    tblWrap.innerHTML = '<div class="empty-state">No attendance records recorded yet for this student.</div>';
+  } else {
+    tblWrap.innerHTML = `
+      <table class="data-table">
+        <thead>
+          <tr><th>Date</th><th>Time</th><th>Status</th><th>Audit / Reason</th><th>Method</th></tr>
+        </thead>
+        <tbody>
+          ${data.history.map(h => `
+            <tr>
+              <td class="mono">${VA.escapeHtml(h.date)}</td>
+              <td class="mono">${VA.escapeHtml(h.marked_time)}</td>
+              <td><span class="pill ${statusPillClass(h.status)}">${VA.escapeHtml(h.status)}</span></td>
+              <td class="mono">${VA.escapeHtml([h.original_status ? 'Was ' + h.original_status : '', h.override_reason].filter(Boolean).join(' • ') || '—')}</td>
+              <td><span class="pill ${h.method === 'manual' ? 'manual' : 'face'}">${VA.escapeHtml(h.method)}</span></td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    `;
+  }
+  historyModal.classList.add('open');
 }
 
 // ---- Edit Member Modal ----
@@ -1314,9 +1193,9 @@ document.getElementById('edit-member-form').addEventListener('submit', async (e)
   });
   const data = await res.json();
   if (data.ok) {
-    editMsg.textContent = 'Updated!';
-    refreshAll();
-    setTimeout(closeEditModal, 350);
+    VA.toast(`Updated ${data.member.name}.`, 'success');
+    refreshAll(true);
+    closeEditModal();
   } else {
     editMsg.textContent = data.error || 'Could not update student.';
     editMsg.className = 'settings-msg error';
@@ -1332,7 +1211,7 @@ function setActiveTab(tabName) {
   document.querySelectorAll('.tab-panel').forEach(p => {
     p.style.display = p.id === `tab-${tabName}` ? 'block' : 'none';
   });
-  if (tabName === 'trends') refreshTrends();
+  if (tabName === 'trends') refreshTrends(true);
 }
 
 document.querySelectorAll('.tab-btn').forEach(btn => {
@@ -1394,10 +1273,12 @@ document.getElementById('settings-form').addEventListener('submit', async (e) =>
   const data = await res.json();
   if (data.ok) {
     cachedSettings = data.settings;
-    document.getElementById('stat-cutoff-sub').textContent =
-      `Start ${cachedSettings.work_start_time} (+${cachedSettings.late_grace_minutes}m)`;
-    settingsMsg.textContent = 'Settings saved!';
-    setTimeout(closeSettingsModal, 400);
+    const grace = Number(cachedSettings.late_grace_minutes || 0);
+    document.getElementById('stat-cutoff-sub').textContent = grace > 0
+      ? `Cutoff ${cachedSettings.work_start_time} (+${grace}m)`
+      : `Cutoff ${cachedSettings.work_start_time} sharp`;
+    VA.toast('Settings saved.', 'success');
+    closeSettingsModal();
   } else {
     settingsMsg.textContent = data.error || 'Could not save settings.';
     settingsMsg.className = 'settings-msg error';
@@ -1406,7 +1287,7 @@ document.getElementById('settings-form').addEventListener('submit', async (e) =>
 
 // ---- Print / Save PDF Report ----
 document.getElementById('print-report-btn').addEventListener('click', () => {
-  const date = document.getElementById('date-picker').value || localDateIso();
+  const date = datePicker.value || VA.localDateIso();
   const s = cachedSummary || { enrolled: 0, present_today: 0, late_today: 0, absent_today: 0, attendance_rate_pct: 0 };
   document.getElementById('pr-meta').textContent =
     `Date: ${date} · Branch: ${activeBranch} · Generated: ${new Date().toLocaleString()}`;
@@ -1419,18 +1300,20 @@ document.getElementById('print-report-btn').addEventListener('click', () => {
   `;
 
   document.getElementById('pr-att-table').innerHTML = `
-    <thead><tr><th>Roll No</th><th>Name</th><th>Branch</th><th>Status</th><th>Time</th><th>Method</th></tr></thead>
+    <thead><tr><th>Roll No</th><th>Name</th><th>Branch</th><th>Status</th><th>Original Status</th><th>Reason</th><th>Time</th><th>Method</th></tr></thead>
     <tbody>
       ${cachedArrivals.length === 0
-        ? '<tr><td colspan="6">No attendance entries recorded for this selection.</td></tr>'
+        ? '<tr><td colspan="8">No attendance entries recorded for this selection.</td></tr>'
         : cachedArrivals.map(r => `
           <tr>
-            <td>${escapeHtml(r.roll_no || '—')}</td>
-            <td>${escapeHtml(r.name)}</td>
-            <td>${escapeHtml(r.branch || '—')}</td>
-            <td>${escapeHtml(r.status)}</td>
-            <td>${formatTime(r.check_in_time)}</td>
-            <td>${escapeHtml(r.method)}</td>
+            <td>${VA.escapeHtml(r.roll_no || '—')}</td>
+            <td>${VA.escapeHtml(r.name)}</td>
+            <td>${VA.escapeHtml(r.branch || '—')}</td>
+            <td>${VA.escapeHtml(r.status)}</td>
+            <td>${VA.escapeHtml(r.original_status || '—')}</td>
+            <td>${VA.escapeHtml(r.override_reason || '—')}</td>
+            <td>${VA.formatTime(r.check_in_time)}</td>
+            <td>${VA.escapeHtml(r.method)}</td>
           </tr>
         `).join('')}
     </tbody>
@@ -1443,9 +1326,9 @@ document.getElementById('print-report-btn').addEventListener('click', () => {
         ? '<tr><td colspan="3">No absent students for this selection.</td></tr>'
         : cachedAbsent.map(r => `
           <tr>
-            <td>${escapeHtml(r.roll_no || '—')}</td>
-            <td>${escapeHtml(r.name)}</td>
-            <td>${escapeHtml(r.branch || '—')}</td>
+            <td>${VA.escapeHtml(r.roll_no || '—')}</td>
+            <td>${VA.escapeHtml(r.name)}</td>
+            <td>${VA.escapeHtml(r.branch || '—')}</td>
           </tr>
         `).join('')}
     </tbody>
@@ -1456,45 +1339,39 @@ document.getElementById('print-report-btn').addEventListener('click', () => {
 
 // ---- Exports & Polling ----
 document.getElementById('export-csv-btn').addEventListener('click', () => {
-  const date = document.getElementById('date-picker').value || localDateIso();
+  const date = datePicker.value || VA.localDateIso();
   window.location.href = `/api/attendance/export?date=${encodeURIComponent(date)}${branchParam()}`;
 });
 
 document.getElementById('export-range-btn').addEventListener('click', () => {
-  const start = document.getElementById('range-start').value || localDateIso(-6);
-  const end = document.getElementById('range-end').value || localDateIso();
+  const start = rangeStart.value || VA.localDateIso(-6);
+  const end = rangeEnd.value || VA.localDateIso();
   window.location.href = `/api/attendance/export?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}${branchParam()}`;
 });
 
-document.getElementById('date-picker').value = localDateIso();
-document.getElementById('range-start').value = localDateIso(-6);
-document.getElementById('range-end').value = localDateIso();
-
-document.getElementById('date-picker').addEventListener('change', () => {
-  refreshSummary();
-  refreshArrivals();
-  refreshAbsent();
-  if (activeTab === 'trends') refreshTrends();
-});
-
-document.getElementById('table-search').addEventListener('input', () => {
+tableSearch.addEventListener('input', VA.debounce(() => {
   renderArrivals();
   renderAbsent();
   renderRoster();
-});
+}, 150));
 
-function refreshAll() {
+function refreshAll(forceRender = false) {
   refreshSummary();
-  refreshArrivals();
-  refreshAbsent();
-  refreshRoster();
-  if (activeTab === 'trends') refreshTrends();
+  refreshArrivals(forceRender);
+  refreshAbsent(forceRender);
+  refreshRoster(forceRender);
+  if (activeTab === 'trends') refreshTrends(forceRender);
 }
 
-pollHealth();
+datePicker.value = VA.localDateIso();
+rangeStart.value = VA.localDateIso(-6);
+rangeEnd.value = VA.localDateIso();
+
+VA.startNavClock();
+VA.pollHealth();
 loadSettings();
-refreshAll();
-setInterval(refreshAll, 4500);
+refreshAll(true);
+setInterval(() => refreshAll(false), 4500);
 </script>
 </body>
 </html>

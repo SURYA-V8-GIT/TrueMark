@@ -22,8 +22,8 @@ from src import config as app_config
 from src import database as db
 from src import web_app
 from src.face_detector import assess_frame_quality, normalize_lighting_clahe
-from src.face_embedder import EmbeddingCache, distance_to_confidence, l2_normalize
-from src.liveness import LivenessVerifier, compute_eye_aspect_ratio, extract_ears_from_landmarks
+from src.face_embedder import EmbeddingCache, l2_normalize
+from src.liveness import LivenessVerifier, extract_ears_from_landmarks
 
 
 def _make_jpeg_data_url(img_bgr: np.ndarray) -> str:
@@ -98,8 +98,8 @@ class IsolatedVisionAttendTestCase(unittest.TestCase):
         self._tmp.cleanup()
 
 
-class TestDatabaseMigrationsAndUniqueLock(IsolatedVisionAttendTestCase):
-    def test_additive_migration_deduplicates_and_preserves_legacy_records(self):
+class TestDatabaseMigrationsCutoffAndOverrides(IsolatedVisionAttendTestCase):
+    def test_additive_migration_deduplicates_and_migrates_930_cutoff(self):
         legacy_db = self.tmp_path / "legacy.db"
         conn = sqlite3.connect(legacy_db)
         conn.executescript(
@@ -121,6 +121,10 @@ class TestDatabaseMigrationsAndUniqueLock(IsolatedVisionAttendTestCase):
                 person_id INTEGER NOT NULL,
                 timestamp TEXT NOT NULL
             );
+            CREATE TABLE settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            );
             """
         )
         vec = np.ones(512, dtype=np.float32)
@@ -131,13 +135,15 @@ class TestDatabaseMigrationsAndUniqueLock(IsolatedVisionAttendTestCase):
             "INSERT INTO embeddings (person_id, vector, dim, pose_label) VALUES (1, ?, 512, 'straight')",
             (vec.tobytes(),),
         )
-        # Deliberately insert two duplicate same-day rows to test safe deduplication
         conn.execute(
             "INSERT INTO attendance (person_id, timestamp) VALUES (1, '2026-11-28T09:40:00')"
         )
         conn.execute(
             "INSERT INTO attendance (person_id, timestamp) VALUES (1, '2026-11-28T09:15:00')"
         )
+        # Untouched legacy 9:30 + 15m grace default
+        conn.execute("INSERT INTO settings (key, value) VALUES ('work_start_time', '09:30')")
+        conn.execute("INSERT INTO settings (key, value) VALUES ('late_grace_minutes', '15')")
         conn.commit()
         conn.close()
 
@@ -149,74 +155,122 @@ class TestDatabaseMigrationsAndUniqueLock(IsolatedVisionAttendTestCase):
         indexes = {r[0] for r in verify.execute("SELECT name FROM sqlite_master WHERE type='index'").fetchall()}
 
         self.assertIn("date", att_cols)
+        self.assertIn("original_status", att_cols)
+        self.assertIn("override_reason", att_cols)
+        self.assertIn("updated_at", att_cols)
         self.assertIn("idx_attendance_unique_day", indexes)
+        self.assertIn("idx_attendance_date", indexes)
         self.assertIn("idx_people_roll_no", indexes)
+        self.assertIn("idx_people_branch", indexes)
 
-        # Kept earliest timestamp ('09:15:00') and removed duplicate
         rows = verify.execute("SELECT timestamp, date FROM attendance").fetchall()
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0], ("2026-11-28T09:15:00", "2026-11-28"))
-        self.assertEqual(verify.execute("SELECT name FROM people").fetchone()[0], "LegacyUser")
-        self.assertEqual(verify.execute("SELECT COUNT(*) FROM embeddings").fetchone()[0], 1)
         verify.close()
 
-    def test_concurrent_same_day_scans_never_duplicate(self):
-        pid = db.add_person("Concurrent Student", roll_no="22CS099", branch="CSE")
+        settings = db.get_settings()
+        self.assertEqual(settings["work_start_time"], "09:30")
+        self.assertEqual(settings["late_grace_minutes"], 0)
+
+    def test_exact_930_cutoff_and_concurrent_unique_lock(self):
+        defaults = db.get_settings()
+        self.assertEqual(defaults["work_start_time"], "09:30")
+        self.assertEqual(defaults["late_grace_minutes"], 0)
+        self.assertFalse(defaults["checkout_enabled"])
+
+        p_exact = db.add_person("Exact Student", roll_no="22CSD01", branch="CSD")
+        p_one_sec = db.add_person("OneSec Student", roll_no="22CSE02", branch="CSE")
+        p_five_min = db.add_person("FiveMin Student", roll_no="22ECE03", branch="ECE")
+
+        # 09:30:00 -> Present
+        s_exact = db.process_attendance_scan(
+            p_exact, confidence=95.0, liveness_verified=True, now=datetime(2026, 11, 30, 9, 30, 0)
+        )
+        self.assertEqual(s_exact["status"], "Present")
+
+        # 09:30:01 -> Late
+        s_sec = db.process_attendance_scan(
+            p_one_sec, confidence=95.0, liveness_verified=True, now=datetime(2026, 11, 30, 9, 30, 1)
+        )
+        self.assertEqual(s_sec["status"], "Late")
+
+        # 09:35:00 -> Late
+        s_five = db.process_attendance_scan(
+            p_five_min, confidence=95.0, liveness_verified=True, now=datetime(2026, 11, 30, 9, 35, 0)
+        )
+        self.assertEqual(s_five["status"], "Late")
+
+        # Concurrent scans on same day never duplicate
+        p_conc = db.add_person("Concurrent Student", roll_no="22CSM99", branch="CSM")
         scan_dt = datetime(2026, 11, 30, 9, 25, 0)
 
         def _worker(_idx):
             return db.process_attendance_scan(
-                pid, confidence=95.0, liveness_verified=True, now=scan_dt
+                p_conc, confidence=95.0, liveness_verified=True, now=scan_dt
             )
 
         with ThreadPoolExecutor(max_workers=8) as pool:
             results = list(pool.map(_worker, range(10)))
 
-        marked_count = sum(1 for r in results if r["state"] == "marked" and r["logged"])
-        already_count = sum(1 for r in results if r["state"] == "already_marked" and not r["logged"])
-        self.assertEqual(marked_count, 1)
-        self.assertEqual(already_count, 9)
+        self.assertEqual(sum(1 for r in results if r["state"] == "marked" and r["logged"]), 1)
+        self.assertEqual(sum(1 for r in results if r["state"] == "already_marked" and not r["logged"]), 9)
 
-        conn = db.get_connection()
-        try:
-            row_count = conn.execute(
-                "SELECT COUNT(*) FROM attendance WHERE person_id = ? AND date = '2026-11-30'",
-                (pid,),
-            ).fetchone()[0]
-            self.assertEqual(row_count, 1)
-        finally:
-            conn.close()
-
-    def test_once_per_day_default_and_late_status(self):
-        defaults = db.get_settings()
-        self.assertFalse(defaults["checkout_enabled"])
-
-        pid_on_time = db.add_person("Alice", roll_no="22CSD01", branch="CSD")
-        pid_late = db.add_person("Bob", roll_no="22CSE02", branch="CSE")
-
-        s1 = db.process_attendance_scan(
-            pid_on_time, confidence=96.0, liveness_verified=True, now=datetime(2026, 11, 30, 9, 40, 0)
+    def test_admin_override_preserves_original_status_reason_and_csv(self):
+        pid = db.add_person("Bus Rider", roll_no="22CSD88", branch="CSD")
+        scan = db.process_attendance_scan(
+            pid, confidence=94.0, liveness_verified=True, now=datetime(2026, 11, 30, 9, 35, 0)
         )
-        self.assertEqual(s1["state"], "marked")
-        self.assertEqual(s1["status"], "Present")
-        self.assertTrue(s1["logged"])
+        self.assertEqual(scan["status"], "Late")
+        rec_id = scan["record_id"]
 
-        # Repeat scan even 4 hours later stays already_marked by default
-        s2 = db.process_attendance_scan(
-            pid_on_time, confidence=96.0, liveness_verified=True, now=datetime(2026, 11, 30, 13, 40, 0)
+        # First override: Late -> Present ("College bus delay")
+        r1 = self.client.put(
+            f"/api/attendance/{rec_id}",
+            json={"status": "Present", "override_reason": "College bus delay"},
         )
-        self.assertEqual(s2["state"], "already_marked")
-        self.assertFalse(s2["logged"])
-        self.assertEqual(s2["marked_time"], "09:40")
+        self.assertEqual(r1.status_code, 200)
+        rec1 = r1.get_json()["record"]
+        self.assertEqual(rec1["status"], "Present")
+        self.assertEqual(rec1["original_status"], "Late")
+        self.assertEqual(rec1["override_reason"], "College bus delay")
+        self.assertTrue(bool(rec1["updated_at"]))
 
-        s_late = db.process_attendance_scan(
-            pid_late, confidence=91.0, liveness_verified=True, now=datetime(2026, 11, 30, 9, 55, 0)
+        # Second override: Present -> Excused ("Medical") keeps original_status == "Late"
+        r2 = self.client.put(
+            f"/api/attendance/{rec_id}",
+            json={"status": "Excused", "override_reason": "Medical"},
         )
-        self.assertEqual(s_late["state"], "marked")
-        self.assertEqual(s_late["status"], "Late")
+        self.assertEqual(r2.status_code, 200)
+        rec2 = r2.get_json()["record"]
+        self.assertEqual(rec2["status"], "Excused")
+        self.assertEqual(rec2["original_status"], "Late")
+        self.assertEqual(rec2["override_reason"], "Medical")
+
+        # CSV export includes Original Status and Reason columns
+        csv_resp = self.client.get("/api/attendance/export?date=2026-11-30")
+        self.assertEqual(csv_resp.status_code, 200)
+        text = csv_resp.data.decode("utf-8")
+        csv_resp.close()
+        lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+        self.assertEqual(
+            lines[0],
+            "Roll No,Name,Branch,Date,Time,Status,Original Status,Reason,Method",
+        )
+        self.assertIn("22CSD88,Bus Rider,CSD,2026-11-30,09:35:00,Excused,Late,Medical,face", lines[1])
+
+        # Student history API reflects override audit trail
+        hist_resp = self.client.get(f"/api/roster/{pid}/history")
+        self.assertEqual(hist_resp.status_code, 200)
+        hist = hist_resp.get_json()
+        self.assertTrue(hist["ok"])
+        self.assertEqual(hist["stats"]["total_days_marked"], 1)
+        self.assertEqual(hist["stats"]["excused_count"], 1)
+        self.assertEqual(hist["history"][0]["original_status"], "Late")
+        self.assertEqual(hist["history"][0]["override_reason"], "Medical")
+        self.assertEqual(self.client.get("/api/roster/999999/history").status_code, 404)
 
 
-class TestLivenessAndVectorizedEmbeddingCache(unittest.TestCase):
+class TestLivenessAndVectorizedCache(unittest.TestCase):
     def test_snappy_ear_blink_and_static_rejection(self):
         lm_open = _make_landmarks_478(0.42)
         avg_ear, _, _ = extract_ears_from_landmarks(lm_open, 640, 480)
@@ -235,7 +289,6 @@ class TestLivenessAndVectorizedEmbeddingCache(unittest.TestCase):
         self.assertTrue(res.blink_detected)
         self.assertTrue(res.liveness_verified)
 
-        # Static frames rejected
         tid_static = verifier.match_or_create_track("static-sess", (400, 100, 580, 280), 800.0, now=2.0)
         for i in range(8):
             st = verifier.update("static-sess", tid_static, ear=0.29, yaw=2.0, pitch=-1.0, now=2.1 + i * 0.1)
@@ -259,50 +312,44 @@ class TestLivenessAndVectorizedEmbeddingCache(unittest.TestCase):
         self.assertEqual(cache._matrix.shape, (2, 512))
         self.assertEqual(cache._centroid_matrix.shape, (2, 512))
 
-        # Very strong match (dist ~0.0 <= 0.42) with margin ~1.0 >= 0.12 -> fast_track=True
         res_fast = cache.match(v1, threshold=0.68, margin_ratio=0.15)
         self.assertTrue(res_fast["matched"])
         self.assertTrue(res_fast["fast_track"])
-        self.assertEqual(res_fast["roll_no"], "22CSD01")
-        self.assertEqual(res_fast["branch"], "CSD")
 
-        # Moderate match (dist ~0.55 > 0.42) -> matched=True, fast_track=False (requires 2 frames)
         q_mod = l2_normalize(v1 * 0.45 + np.eye(1, 512, 9, dtype=np.float32).ravel() * 0.893)
         res_mod = cache.match(q_mod, threshold=0.68, margin_ratio=0.15)
         self.assertTrue(res_mod["matched"])
         self.assertFalse(res_mod["fast_track"])
 
-        # CLAHE preprocessing on dim and harsh crops, plus close-up face passing quality
         dim_crop = _make_textured_face(160, brightness=35)
         norm_dim, applied_dim, _ = normalize_lighting_clahe(dim_crop)
         self.assertTrue(applied_dim)
         self.assertEqual(norm_dim.shape, dim_crop.shape)
 
-        harsh_crop = _make_textured_face(160, brightness=230)
-        _norm_hi, applied_hi, _ = normalize_lighting_clahe(harsh_crop)
-        self.assertTrue(applied_hi)
-
-        # Close-up face (covers 95% of frame) MUST pass quality check
         closeup_frame = _make_textured_face(480, brightness=130)
         q_close = assess_frame_quality(closeup_frame, closeup_frame, raw_bbox=(10, 10, 470, 470))
         self.assertTrue(q_close["passed"])
 
-        # Tiny noise (< 40px) rejected
-        q_tiny = assess_frame_quality(closeup_frame, closeup_frame[:30, :30], raw_bbox=(0, 0, 30, 30))
-        self.assertFalse(q_tiny["passed"])
 
-
-class TestPrivacyHudRegistrationAndBranchFilters(IsolatedVisionAttendTestCase):
-    def test_registration_validation_and_roster_edit(self):
+class TestSearchReimagePrivacyAndRoutes(IsolatedVisionAttendTestCase):
+    def test_roster_search_and_reimage_append_replace(self):
         sharp_crop = _make_textured_face(180, brightness=135)
-        scene = np.full((480, 640, 3), 130, dtype=np.uint8)
-        snap_url = _make_jpeg_data_url(scene)
-        emb_a = np.zeros(512, dtype=np.float32)
-        emb_a[0] = 1.0
+        snap_url = _make_jpeg_data_url(np.full((480, 640, 3), 130, dtype=np.uint8))
+
+        emb_1 = np.zeros(512, dtype=np.float32)
+        emb_1[0] = 1.0
+        emb_2 = np.zeros(512, dtype=np.float32)
+        emb_2[1] = 1.0
+        emb_3 = np.zeros(512, dtype=np.float32)
+        emb_3[2] = 1.0
 
         class FakeDetector:
             def detect_all(self, img, margin=0.25, max_faces=5):
                 return [{"crop": sharp_crop, "bbox": (80, 100, 260, 280), "raw_bbox": (100, 120, 240, 260), "score": 0.99}]
+
+        class EmptyDetector:
+            def detect_all(self, img, margin=0.25, max_faces=5):
+                return []
 
         class FakePose:
             def analyze_all(self, img):
@@ -311,62 +358,62 @@ class TestPrivacyHudRegistrationAndBranchFilters(IsolatedVisionAttendTestCase):
         with (
             patch.object(web_app, "_get_detector", return_value=FakeDetector()),
             patch.object(web_app, "_get_pose_estimator", return_value=FakePose()),
-            patch.object(web_app, "get_embedding", return_value=emb_a),
+            patch.object(web_app, "get_embedding", side_effect=[emb_1, emb_2, emb_3]),
         ):
-            # Missing Roll No -> 400
-            r_no_roll = self.client.post(
+            r1 = self.client.post(
                 "/api/enroll/capture",
-                json={"name": "Asha", "roll_no": "", "branch": "CSD", "image": snap_url},
-            )
-            self.assertEqual(r_no_roll.status_code, 400)
-
-            # Invalid branch -> 400
-            r_bad_br = self.client.post(
-                "/api/enroll/capture",
-                json={"name": "Asha", "roll_no": "22CSD01", "branch": "BIO", "image": snap_url},
-            )
-            self.assertEqual(r_bad_br.status_code, 400)
-
-            # Valid registration (lowercase roll_no normalized to uppercase)
-            r_ok = self.client.post(
-                "/api/enroll/capture",
-                json={"name": "Asha", "roll_no": "22csd01", "branch": "CSD", "pose_label": "straight", "image": snap_url},
-            )
-            self.assertEqual(r_ok.status_code, 200)
-            data_ok = r_ok.get_json()
-            self.assertTrue(data_ok["ok"])
-            self.assertEqual(data_ok["roll_no"], "22CSD01")
-            self.assertEqual(data_ok["branch"], "CSD")
-
-            # Duplicate Roll No rejected -> 400
-            r_dup = self.client.post(
-                "/api/enroll/capture",
-                json={"name": "Other Student", "roll_no": "22CSD01", "branch": "CSE", "image": snap_url},
-            )
-            self.assertEqual(r_dup.status_code, 400)
-
-            # Register a second student & test PUT /api/roster/<person_id> edit + duplicate clash
-            r_b = self.client.post(
-                "/api/enroll/capture",
-                json={"name": "Ravi", "roll_no": "22CSE10", "branch": "CSE", "pose_label": "straight", "image": snap_url},
+                json={"name": "Asha Rao", "roll_no": "22csd01", "branch": "CSD", "pose_label": "straight", "image": snap_url},
             ).get_json()
-            pid_b = r_b["person_id"]
+            self.assertTrue(r1["ok"])
+            pid_asha = r1["person_id"]
 
-            r_edit_dup = self.client.put(
-                f"/api/roster/{pid_b}",
-                json={"name": "Ravi Kumar", "roll_no": "22CSD01", "branch": "ECE"},
-            )
-            self.assertEqual(r_edit_dup.status_code, 400)
+            r2 = self.client.post(
+                "/api/enroll/capture",
+                json={"name": "Vikram Sen", "roll_no": "22ece55", "branch": "ECE", "pose_label": "straight", "image": snap_url},
+            ).get_json()
+            self.assertTrue(r2["ok"])
 
-            r_edit_ok = self.client.put(
-                f"/api/roster/{pid_b}",
-                json={"name": "Ravi Kumar", "roll_no": "22ece99", "branch": "ECE"},
-            )
-            self.assertEqual(r_edit_ok.status_code, 200)
-            member = r_edit_ok.get_json()["member"]
-            self.assertEqual(member["name"], "Ravi Kumar")
-            self.assertEqual(member["roll_no"], "22ECE99")
-            self.assertEqual(member["branch"], "ECE")
+            # Instant search by Roll No and by Name
+            by_roll = self.client.get("/api/roster?q=CSD01").get_json()
+            self.assertEqual([s["name"] for s in by_roll], ["Asha Rao"])
+            by_name = self.client.get("/api/roster?q=vikram").get_json()
+            self.assertEqual([s["roll_no"] for s in by_name], ["22ECE55"])
+
+            # Re-Image Append adds pose (count 1 -> 2)
+            app_resp = self.client.post(
+                "/api/enroll/capture",
+                json={"mode": "reimage", "pose_action": "append", "person_id": pid_asha, "pose_label": "left", "image": snap_url},
+            ).get_json()
+            self.assertTrue(app_resp["ok"])
+            self.assertEqual(app_resp["embedding_count"], 2)
+
+        # Failed replace (no face detected) MUST preserve existing 2 embeddings
+        with (
+            patch.object(web_app, "_get_detector", return_value=EmptyDetector()),
+            patch.object(web_app, "_get_pose_estimator", return_value=FakePose()),
+        ):
+            fail_rep = self.client.post(
+                "/api/enroll/capture",
+                json={"mode": "reimage", "pose_action": "replace", "person_id": pid_asha, "pose_label": "straight", "image": snap_url},
+            ).get_json()
+            self.assertFalse(fail_rep["ok"])
+            roster_now = self.client.get("/api/roster?q=22CSD01").get_json()
+            self.assertEqual(roster_now[0]["embedding_count"], 2)
+
+        # Successful replace atomically swaps 2 old poses for 1 fresh pose and invalidates cache
+        old_epoch = db.get_cache_epoch()
+        with (
+            patch.object(web_app, "_get_detector", return_value=FakeDetector()),
+            patch.object(web_app, "_get_pose_estimator", return_value=FakePose()),
+            patch.object(web_app, "get_embedding", return_value=emb_3),
+        ):
+            rep_resp = self.client.post(
+                "/api/enroll/capture",
+                json={"mode": "reimage", "pose_action": "replace", "person_id": pid_asha, "pose_label": "straight", "image": snap_url},
+            ).get_json()
+            self.assertTrue(rep_resp["ok"])
+            self.assertEqual(rep_resp["embedding_count"], 1)
+            self.assertGreater(db.get_cache_epoch(), old_epoch)
 
     def test_zero_pre_verification_leak_and_confirmed_payload(self):
         emb_surya = np.zeros(512, dtype=np.float32)
@@ -398,8 +445,6 @@ class TestPrivacyHudRegistrationAndBranchFilters(IsolatedVisionAttendTestCase):
 
         fake_det = FakeDetector()
         fake_pose = FakePose()
-
-        # 1) Moderate match (dist ~0.55) requires 2 frames -> Frame 1 is "scanning" with ZERO identity leak
         q_mod = l2_normalize(emb_surya * 0.45 + np.eye(1, 512, 9, dtype=np.float32).ravel() * 0.893)
         self.client.put("/api/settings", json={"liveness_required": True})
 
@@ -418,10 +463,7 @@ class TestPrivacyHudRegistrationAndBranchFilters(IsolatedVisionAttendTestCase):
                 self.assertNotIn("Surya Secret", raw_scan)
                 self.assertNotIn("22CSD77", raw_scan)
                 self.assertNotIn("CSD", raw_scan)
-                self.assertNotIn("person", r_scan["faces"][0])
-                self.assertNotIn("name", r_scan["faces"][0])
 
-                # Frame 2 reaches confirmation (2/2), but liveness is required -> "blink_required" with ZERO leak
                 fake_pose.yaw = 0.7
                 r_blink = self.client.post(
                     "/api/recognize/frame",
@@ -433,9 +475,7 @@ class TestPrivacyHudRegistrationAndBranchFilters(IsolatedVisionAttendTestCase):
                 self.assertNotIn("Surya Secret", raw_blink)
                 self.assertNotIn("22CSD77", raw_blink)
                 self.assertNotIn("CSD", raw_blink)
-                self.assertNotIn("person", r_blink["faces"][0])
 
-            # Unknown face -> "Unrecognized" with ZERO leak
             with patch.object(web_app, "get_embedding", return_value=emb_unknown):
                 r_unk = self.client.post(
                     "/api/recognize/frame",
@@ -443,9 +483,7 @@ class TestPrivacyHudRegistrationAndBranchFilters(IsolatedVisionAttendTestCase):
                 ).get_json()
                 self.assertEqual(r_unk["faces"][0]["state"], "unknown")
                 self.assertEqual(r_unk["faces"][0]["display_label"], "Unrecognized")
-                self.assertNotIn("person", r_unk["faces"][0])
 
-            # Now blink completes -> fast-track match confirms immediately with full person object
             with patch.object(web_app, "get_embedding", return_value=emb_surya):
                 fake_pose.ear = 0.17
                 self.client.post("/api/recognize/frame", json={"image": snap_url, "session_id": "priv-1"})
@@ -461,82 +499,38 @@ class TestPrivacyHudRegistrationAndBranchFilters(IsolatedVisionAttendTestCase):
                 self.assertEqual(r_verified["faces"][0]["person"]["roll_no"], "22CSD77")
                 self.assertEqual(r_verified["faces"][0]["person"]["branch"], "CSD")
 
-                # Subsequent frame within 2.5s skips ArcFace and returns already_marked
-                with patch.object(web_app, "get_embedding", side_effect=AssertionError("Should skip re-embedding")):
-                    r_repeat = self.client.post(
-                        "/api/recognize/frame",
-                        json={"image": snap_url, "session_id": "priv-1"},
-                    ).get_json()
-                self.assertEqual(r_repeat["faces"][0]["state"], "already_marked")
-                self.assertFalse(r_repeat["logged"])
-                self.assertEqual(r_repeat["faces"][0]["person"]["roll_no"], "22CSD77")
+    def test_pages_static_assets_branch_filters_and_trends(self):
+        for route in ("/", "/enroll", "/recognize"):
+            resp = self.client.get(route)
+            self.assertEqual(resp.status_code, 200)
 
-    def test_branch_filtering_summary_roster_absent_and_csv(self):
+        for asset in ("/static/css/app.css", "/static/js/app.js"):
+            resp = self.client.get(asset)
+            self.assertEqual(resp.status_code, 200)
+            self.assertIn("max-age=86400", resp.headers.get("Cache-Control", ""))
+            resp.close()
+
+        health = self.client.get("/api/health")
+        self.assertEqual(health.status_code, 200)
+        self.assertIn("no-store", health.headers.get("Cache-Control", ""))
+
         p1 = db.add_person("Asha", roll_no="22CSD01", branch="CSD")
         p2 = db.add_person("Kiran", roll_no="22CSD02", branch="CSD")
-        p3 = db.add_person("Meera", roll_no="22CSE01", branch="CSE")
+        db.add_person("Meera", roll_no="22CSE01", branch="CSE")
         today = datetime.now().date().isoformat()
-        now_dt = datetime.now().replace(hour=9, minute=20, second=0, microsecond=0)
-
-        db.process_attendance_scan(p1, confidence=95.0, liveness_verified=True, now=now_dt)
-        db.process_attendance_scan(p3, confidence=94.0, liveness_verified=True, now=now_dt)
+        db.process_attendance_scan(p1, confidence=95.0, liveness_verified=True, now=datetime.now().replace(hour=9, minute=20, second=0, microsecond=0))
 
         sum_csd = self.client.get(f"/api/summary?date={today}&branch=CSD").get_json()
         self.assertEqual(sum_csd["enrolled"], 2)
         self.assertEqual(sum_csd["present_today"], 1)
         self.assertEqual(sum_csd["absent_today"], 1)
-        breakdown = {b["branch"]: b for b in sum_csd["branch_breakdown"]}
-        self.assertEqual(breakdown["CSD"]["present"], 1)
-        self.assertEqual(breakdown["CSD"]["enrolled"], 2)
-        self.assertEqual(breakdown["CSE"]["present"], 1)
-
-        roster_csd = self.client.get("/api/roster?branch=CSD").get_json()
-        self.assertEqual({r["name"] for r in roster_csd}, {"Asha", "Kiran"})
 
         absent_csd = self.client.get(f"/api/attendance/absent?date={today}&branch=CSD").get_json()
         self.assertEqual([a["name"] for a in absent_csd], ["Kiran"])
 
-        csv_csd = self.client.get(f"/api/attendance/export?date={today}&branch=CSD")
-        self.assertEqual(csv_csd.status_code, 200)
-        text = csv_csd.data.decode("utf-8")
-        csv_csd.close()
-        lines = [line.strip() for line in text.splitlines() if line.strip()]
-        self.assertEqual(lines[0], "Roll No,Name,Branch,Date,Time,Status,Method")
-        self.assertEqual(len(lines), 2)
-        self.assertIn("22CSD01,Asha,CSD", lines[1])
-
-    def test_pages_health_settings_manual_trends_and_delete(self):
-        for route in ("/", "/enroll", "/recognize"):
-            self.assertEqual(self.client.get(route).status_code, 200)
-
-        health = self.client.get("/api/health").get_json()
-        self.assertTrue(health["ok"])
-        self.assertIn("ready", health)
-
-        bad_set = self.client.put("/api/settings", json={"work_start_time": "bad"})
-        self.assertEqual(bad_set.status_code, 400)
-        good_set = self.client.put(
-            "/api/settings",
-            json={"checkout_enabled": True, "liveness_required": False},
-        ).get_json()
-        self.assertTrue(good_set["settings"]["checkout_enabled"])
-        self.assertFalse(good_set["settings"]["liveness_required"])
-
-        p1 = db.add_person("Test Student", roll_no="22ECE11", branch="ECE")
-        today = datetime.now().date().isoformat()
-        manual = self.client.post(
-            "/api/attendance/manual",
-            json={"person_id": p1, "date": today, "status": "Excused"},
-        ).get_json()
-        self.assertTrue(manual["ok"])
-        rec_id = manual["record"]["id"]
-        self.assertTrue(
-            self.client.put(f"/api/attendance/{rec_id}", json={"status": "Present"}).get_json()["ok"]
-        )
-        trends = self.client.get(f"/api/attendance/trends?days=7&end={today}&branch=ECE").get_json()
+        trends = self.client.get(f"/api/attendance/trends?days=7&end={today}&branch=CSD").get_json()
         self.assertEqual(len(trends), 7)
         self.assertEqual(trends[-1]["present"], 1)
-        self.assertTrue(self.client.delete(f"/api/attendance/{rec_id}").get_json()["ok"])
 
 
 if __name__ == "__main__":

@@ -5,110 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>{{ app_name }} · Live Recognition</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230F172A'/%3E%3Cpath d='M8 12V9a1 1 0 0 1 1-1h3M20 8h3a1 1 0 0 1 1 1v3M24 20v3a1 1 0 0 1-1 1h-3M12 24H9a1 1 0 0 1-1-1v-3' stroke='%2338BDF8' stroke-width='2.2' stroke-linecap='round' fill='none'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%2310B981'/%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/css/app.css">
 <style>
-  :root {
-    --bg: #090D16;
-    --bg-accent: radial-gradient(circle at 15% 0%, rgba(56, 189, 248, 0.12), transparent 42%),
-                 radial-gradient(circle at 85% 10%, rgba(16, 185, 129, 0.09), transparent 38%);
-    --surface: #111827;
-    --surface-2: #161F31;
-    --border: rgba(148, 163, 184, 0.16);
-    --border-hover: rgba(56, 189, 248, 0.45);
-    --text: #F1F5F9;
-    --text-muted: #94A3B8;
-    --cyan: #38BDF8;
-    --cyan-soft: rgba(56, 189, 248, 0.16);
-    --emerald: #10B981;
-    --emerald-soft: rgba(16, 185, 129, 0.16);
-    --amber: #F59E0B;
-    --amber-soft: rgba(245, 158, 11, 0.16);
-    --danger: #EF4444;
-    --danger-soft: rgba(239, 68, 68, 0.16);
-    --radius: 14px;
-    --shadow: 0 18px 40px -24px rgba(0, 0, 0, 0.8);
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    min-height: 100vh;
-    background-color: var(--bg);
-    background-image: var(--bg-accent);
-    color: var(--text);
-    font-family: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
-    -webkit-font-smoothing: antialiased;
-    padding: 24px 24px 56px;
-  }
-  .wrap { max-width: 1200px; margin: 0 auto; }
-
-  .topbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    flex-wrap: wrap;
-    padding: 14px 18px;
-    margin-bottom: 24px;
-    background: rgba(17, 24, 39, 0.85);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    backdrop-filter: blur(12px);
-  }
-  .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: var(--text); }
-  .brand-mark {
-    width: 36px; height: 36px; border-radius: 10px;
-    background: linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(16, 185, 129, 0.2));
-    border: 1px solid rgba(56, 189, 248, 0.35);
-    display: grid; place-items: center; flex-shrink: 0;
-  }
-  .brand-title { font-weight: 700; font-size: 17px; letter-spacing: -0.02em; display: block; }
-  .brand-sub { font-size: 11px; color: var(--text-muted); display: block; }
-
-  .top-right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-  .engine-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    font-family: 'JetBrains Mono', Consolas, monospace;
-    font-size: 11px;
-    padding: 6px 11px;
-    border-radius: 999px;
-    border: 1px solid var(--border);
-    background: var(--surface-2);
-    color: var(--text-muted);
-  }
-  .engine-pill .dot {
-    width: 7px; height: 7px; border-radius: 50%; background: var(--amber);
-    box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.2);
-  }
-  .engine-pill.ready { border-color: rgba(16, 185, 129, 0.35); color: var(--emerald); background: var(--emerald-soft); }
-  .engine-pill.ready .dot { background: var(--emerald); box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2); }
-
-  nav.topnav { display: flex; gap: 8px; flex-wrap: wrap; }
-  nav.topnav a {
-    font-size: 13px; font-weight: 600; text-decoration: none;
-    color: var(--text-muted); padding: 8px 15px; border-radius: 9px;
-    border: 1px solid transparent; transition: all 0.18s ease;
-  }
-  nav.topnav a:hover:not(.active) { color: var(--text); background: rgba(255, 255, 255, 0.04); border-color: var(--border); }
-  nav.topnav a.active { color: #090D16; background: var(--cyan); border-color: var(--cyan); }
-
-  header.page-header {
-    margin-bottom: 20px;
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-end;
-    gap: 16px;
-    flex-wrap: wrap;
-  }
-  .eyebrow {
-    font-family: 'JetBrains Mono', Consolas, monospace;
-    font-size: 11px; letter-spacing: 0.14em; color: var(--cyan);
-    text-transform: uppercase; display: block; margin-bottom: 6px;
-  }
-  h1 { font-weight: 700; font-size: 28px; margin: 0; letter-spacing: -0.025em; }
-
   .header-controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 
   .mode-switch {
@@ -150,15 +48,15 @@
     text-align: right;
   }
   .timer-label {
-    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-family: var(--font-mono);
     font-size: 9px;
     letter-spacing: 0.14em;
     color: var(--text-muted);
     text-transform: uppercase;
   }
   .timer-value {
-    font-family: 'JetBrains Mono', Consolas, monospace;
-    font-size: 22px;
+    font-family: var(--font-mono);
+    font-size: 21px;
     font-weight: 600;
     color: var(--text);
     font-variant-numeric: tabular-nums;
@@ -167,19 +65,11 @@
 
   .grid-layout {
     display: grid;
-    grid-template-columns: 1.5fr 1fr;
+    grid-template-columns: 1.65fr 1fr;
     gap: 18px;
     align-items: start;
   }
-  @media (max-width: 920px) { .grid-layout { grid-template-columns: 1fr; } }
-
-  .panel {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 18px;
-    box-shadow: var(--shadow);
-  }
+  @media (max-width: 960px) { .grid-layout { grid-template-columns: 1fr; } }
 
   .stage {
     position: relative;
@@ -190,24 +80,18 @@
     aspect-ratio: 4 / 3;
   }
   video { width: 100%; height: 100%; object-fit: cover; display: block; transform: scaleX(-1); }
-  canvas#hud-canvas {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    pointer-events: none;
-  }
+  canvas#hud-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 
   .hud-pill {
     position: absolute;
     left: 14px;
     top: 14px;
-    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-family: var(--font-mono);
     font-size: 11px;
     padding: 6px 11px;
     border-radius: 8px;
-    background: rgba(9, 13, 22, 0.82);
-    border: 1px solid rgba(148, 163, 184, 0.24);
+    background: rgba(8, 12, 21, 0.84);
+    border: 1px solid rgba(148, 163, 184, 0.25);
     backdrop-filter: blur(8px);
     color: var(--text);
   }
@@ -221,7 +105,7 @@
     left: 50%;
     bottom: 14px;
     transform: translateX(-50%) translateY(8px);
-    min-width: min(92%, 410px);
+    min-width: min(92%, 420px);
     max-width: 92%;
     display: flex;
     align-items: center;
@@ -229,8 +113,8 @@
     gap: 14px;
     padding: 12px 16px;
     border-radius: 12px;
-    background: rgba(9, 13, 22, 0.90);
-    border: 1px solid rgba(16, 185, 129, 0.6);
+    background: rgba(8, 12, 21, 0.92);
+    border: 1px solid rgba(16, 185, 129, 0.62);
     backdrop-filter: blur(12px);
     box-shadow: 0 14px 30px -10px rgba(0, 0, 0, 0.85);
     opacity: 0;
@@ -238,30 +122,13 @@
     transition: opacity 0.18s ease, transform 0.18s ease;
     z-index: 5;
   }
-  .verified-card.visible {
-    opacity: 1;
-    transform: translateX(-50%) translateY(0);
-  }
-  .verified-card.already {
-    border-color: rgba(56, 189, 248, 0.65);
-  }
+  .verified-card.visible { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .verified-card.already { border-color: rgba(56, 189, 248, 0.68); }
   .vc-identity { min-width: 0; }
-  .vc-name {
-    font-size: 16px;
-    font-weight: 700;
-    color: var(--text);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .vc-meta {
-    font-family: 'JetBrains Mono', Consolas, monospace;
-    font-size: 11.5px;
-    color: var(--text-muted);
-    margin-top: 2px;
-  }
+  .vc-name { font-size: 16px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vc-meta { font-family: var(--font-mono); font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }
   .vc-pill {
-    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-family: var(--font-mono);
     font-size: 11px;
     font-weight: 600;
     padding: 6px 11px;
@@ -288,7 +155,7 @@
     background: var(--bg);
     border: 1px solid var(--border);
     border-radius: 10px;
-    font-family: 'JetBrains Mono', Consolas, monospace;
+    font-family: var(--font-mono);
     font-size: 11px;
     color: var(--text-muted);
   }
@@ -307,28 +174,9 @@
   }
   .status-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
-  button.btn {
-    font-family: inherit;
-    font-size: 12px;
-    font-weight: 600;
-    border: 1px solid var(--border);
-    background: var(--surface-2);
-    color: var(--text);
-    border-radius: 9px;
-    padding: 8px 13px;
-    cursor: pointer;
-    transition: all 0.15s ease;
-  }
-  button.btn:hover { border-color: var(--border-hover); }
-
-  .feed-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 12px;
-  }
+  .feed-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
   .feed-head h2 { font-size: 15px; font-weight: 700; margin: 0; }
-  .feed-scroll { max-height: 520px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+  .feed-scroll { max-height: 540px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
 
   .event-card {
     padding: 11px 12px;
@@ -343,34 +191,13 @@
   }
   .event-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 5px; }
   .event-name { font-weight: 600; font-size: 14px; }
-  .event-time { font-family: 'JetBrains Mono', Consolas, monospace; font-size: 11px; color: var(--text-muted); }
+  .event-time { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); }
   .event-badges { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-
-  .pill {
-    font-family: 'JetBrains Mono', Consolas, monospace;
-    font-size: 10px;
-    padding: 2px 7px;
-    border-radius: 999px;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    background: rgba(148, 163, 184, 0.14);
-    color: var(--text-muted);
-  }
-  .pill.present { background: var(--emerald-soft); color: var(--emerald); }
-  .pill.late { background: var(--amber-soft); color: var(--amber); }
-  .pill.checkout { background: var(--cyan-soft); color: var(--cyan); }
-  .pill.liveness { background: rgba(16, 185, 129, 0.1); color: #34D399; border: 1px solid rgba(16, 185, 129, 0.25); }
-
-  .empty-feed {
-    padding: 28px 10px;
-    text-align: center;
-    color: var(--text-muted);
-    font-size: 13px;
-    border-top: 1px solid var(--border);
-  }
-
+  .empty-feed { padding: 28px 10px; text-align: center; color: var(--text-muted); font-size: 13px; border-top: 1px solid var(--border); }
   .permission-note { font-size: 12px; color: var(--text-muted); margin: 10px 0 0; }
-  footer.footer { margin-top: 28px; text-align: center; font-size: 12px; color: var(--text-muted); }
+
+  /* Fullscreen Kiosk layout */
+  .stage:fullscreen { width: 100vw; height: 100vh; border-radius: 0; border: none; }
 </style>
 </head>
 <body>
@@ -389,6 +216,7 @@
       </span>
     </a>
     <div class="top-right">
+      <span class="nav-clock" id="nav-clock">--</span>
       <span class="engine-pill" id="ai-engine-pill"><span class="dot"></span><span id="ai-engine-text">Warming AI…</span></span>
       <nav class="topnav">
         <a href="/">Dashboard</a>
@@ -400,7 +228,7 @@
 
   <header class="page-header">
     <div>
-      <span class="eyebrow">Privacy-First Multi-Face Biometric HUD</span>
+      <span class="eyebrow"><span class="pulse-dot"></span> Privacy-First Multi-Face Biometric HUD</span>
       <h1>Live Recognition</h1>
     </div>
     <div class="header-controls">
@@ -409,6 +237,7 @@
         <button type="button" id="mode-kiosk-btn">Fast Kiosk Mode</button>
       </div>
       <button type="button" class="btn" id="audio-toggle-btn">Sound: On</button>
+      <button type="button" class="btn" id="fullscreen-btn" title="Shortcut: F">Fullscreen (F)</button>
       <div class="timer-box">
         <div class="timer-label">Session Ends In</div>
         <div class="timer-value" id="timer">10:00</div>
@@ -449,7 +278,7 @@
           <button type="button" class="btn" id="end-btn">End Session Now</button>
         </div>
       </div>
-      <p class="permission-note">Identity details stay hidden during scanning and appear only after full biometric and liveness verification.</p>
+      <p class="permission-note">Identity details stay hidden during scanning and appear only after full biometric and liveness verification. Press <kbd style="font-family:var(--font-mono);">F</kbd> for Fullscreen Kiosk Mode.</p>
     </div>
 
     <aside class="panel">
@@ -470,6 +299,7 @@
 
 <canvas id="capture-canvas" style="display:none;"></canvas>
 
+<script src="/static/js/app.js"></script>
 <script>
 const SESSION_SECONDS = 10 * 60;
 const LOOP_DELAY_MS = 85;
@@ -490,6 +320,8 @@ let audioMuted = localStorage.getItem('va_muted') === '1';
 let audioCtx = null;
 let lastWarnSoundAt = 0;
 let fpsTimestamps = [];
+let pendingHudArgs = null;
+let rafScheduled = false;
 
 const video = document.getElementById('video');
 const stage = document.getElementById('stage');
@@ -508,42 +340,28 @@ const retryBtn = document.getElementById('retry-cam-btn');
 const strictBtn = document.getElementById('mode-strict-btn');
 const kioskBtn = document.getElementById('mode-kiosk-btn');
 const audioToggleBtn = document.getElementById('audio-toggle-btn');
+const fullscreenBtn = document.getElementById('fullscreen-btn');
 const fpsVal = document.getElementById('fps-val');
 const latencyVal = document.getElementById('latency-val');
 const facesVal = document.getElementById('faces-val');
 const earVal = document.getElementById('ear-val');
 const modeCaption = document.getElementById('mode-caption');
 
-function escapeHtml(str) {
-  const div = document.createElement('div');
-  div.textContent = str == null ? '' : String(str);
-  return div.innerHTML;
-}
-
-function formatTime(iso) {
-  if (!iso) return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-  const d = new Date(iso.replace(' ', 'T'));
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-}
-
-async function pollHealth() {
-  try {
-    const res = await fetch('/api/health');
-    const data = await res.json();
-    const pill = document.getElementById('ai-engine-pill');
-    const txt = document.getElementById('ai-engine-text');
-    if (data.ready) {
-      pill.classList.add('ready');
-      txt.textContent = 'AI Engine Ready';
-    } else {
-      pill.classList.remove('ready');
-      txt.textContent = data.warming_up ? 'Warming AI…' : 'AI Standby';
-      setTimeout(pollHealth, 1200);
-    }
-  } catch {
-    setTimeout(pollHealth, 2500);
+function toggleFullscreen() {
+  if (!document.fullscreenElement) {
+    if (stage.requestFullscreen) stage.requestFullscreen().catch(() => {});
+  } else if (document.exitFullscreen) {
+    document.exitFullscreen().catch(() => {});
   }
 }
+
+fullscreenBtn.addEventListener('click', toggleFullscreen);
+document.addEventListener('keydown', (evt) => {
+  if ((evt.key === 'f' || evt.key === 'F') && !VA.isEditableTarget(evt.target)) {
+    evt.preventDefault();
+    toggleFullscreen();
+  }
+});
 
 // ---- Web Audio Chimes ----
 function ensureAudioContext() {
@@ -625,6 +443,7 @@ async function setLivenessMode(required) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ liveness_required: required })
     });
+    VA.toast(required ? 'Strict Anti-Spoof enabled' : 'Fast Kiosk Mode enabled', 'info');
   } catch {}
 }
 
@@ -644,9 +463,7 @@ function showVerifiedCard(face) {
   lastCardShownAt = now;
 
   vcName.textContent = p.name;
-  const rollTxt = p.roll_no || '—';
-  const branchTxt = p.branch || '—';
-  vcMeta.textContent = `${rollTxt} • ${branchTxt}`;
+  vcMeta.textContent = `${p.roll_no || '—'} • ${p.branch || '—'}`;
 
   if (face.state === 'marked') {
     verifiedCard.className = 'verified-card visible';
@@ -679,8 +496,8 @@ function buildEventCard(item, faceState) {
     : (item.confidence_pct != null ? `${Math.round(item.confidence_pct)}%` : '');
   const ts = isOut ? (item.check_out_time || item.timestamp) : (item.marked_at || item.timestamp);
 
-  const rollHtml = item.roll_no ? `<span class="pill">${escapeHtml(item.roll_no)}</span>` : '';
-  const branchHtml = item.branch ? `<span class="pill">${escapeHtml(item.branch)}</span>` : '';
+  const rollHtml = item.roll_no ? `<span class="pill">${VA.escapeHtml(item.roll_no)}</span>` : '';
+  const branchHtml = item.branch ? `<span class="pill">${VA.escapeHtml(item.branch)}</span>` : '';
   const confHtml = confText ? `<span class="pill">${confText}</span>` : '';
   const liveHtml = item.liveness_verified
     ? '<span class="pill liveness">Liveness OK</span>'
@@ -688,11 +505,11 @@ function buildEventCard(item, faceState) {
 
   card.innerHTML = `
     <div class="event-top">
-      <span class="event-name">${escapeHtml(item.name)}</span>
-      <span class="event-time">${formatTime(ts)}</span>
+      <span class="event-name">${VA.escapeHtml(item.name)}</span>
+      <span class="event-time">${VA.formatTime(ts)}</span>
     </div>
     <div class="event-badges">
-      <span class="pill ${statusCls}">${escapeHtml(statusTextVal)}</span>
+      <span class="pill ${statusCls}">${VA.escapeHtml(statusTextVal)}</span>
       ${rollHtml}
       ${branchHtml}
       ${confHtml}
@@ -703,8 +520,7 @@ function buildEventCard(item, faceState) {
 }
 
 async function loadInitialFeed() {
-  const now = new Date();
-  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const today = VA.localDateIso();
   try {
     const res = await fetch(`/api/attendance?date=${today}`);
     const rows = await res.json();
@@ -730,7 +546,7 @@ function prependLiveEvent(face) {
   }
 }
 
-// ---- Privacy-Safe Canvas HUD ----
+// ---- Privacy-Safe Canvas HUD (requestAnimationFrame) ----
 function resizeHudCanvas() {
   const rect = stage.getBoundingClientRect();
   const dpr = window.devicePixelRatio || 1;
@@ -765,6 +581,17 @@ function facePalette(face) {
   return { color: '#F59E0B', fill: 'rgba(245, 158, 11, 0.07)', label: face.display_label || 'Scanning...' };
 }
 
+function scheduleHudRender(faces, frameW, frameH) {
+  pendingHudArgs = { faces, frameW, frameH };
+  if (rafScheduled) return;
+  rafScheduled = true;
+  requestAnimationFrame(() => {
+    rafScheduled = false;
+    if (!pendingHudArgs) return;
+    renderHudOverlay(pendingHudArgs.faces, pendingHudArgs.frameW, pendingHudArgs.frameH);
+  });
+}
+
 function renderHudOverlay(faces, frameW, frameH) {
   const ctx = hudCanvas.getContext('2d');
   const dpr = window.devicePixelRatio || 1;
@@ -796,14 +623,14 @@ function renderHudOverlay(faces, frameW, frameH) {
     ctx.fillRect(dx, dy, dw, dh);
     drawCornerBrackets(ctx, dx, dy, dw, dh, color);
 
-    ctx.font = '600 12px "JetBrains Mono", Consolas, monospace';
+    ctx.font = '600 12px "Cascadia Mono", Consolas, monospace';
     const textW = ctx.measureText(label).width;
     const pillW = textW + 16;
     const pillH = 24;
     const pillX = Math.max(8, Math.min(cw - pillW - 8, dx));
     const pillY = dy > 34 ? dy - pillH - 6 : dy + dh + 6;
 
-    ctx.fillStyle = 'rgba(9, 13, 22, 0.88)';
+    ctx.fillStyle = 'rgba(8, 12, 21, 0.88)';
     ctx.beginPath();
     ctx.roundRect(pillX, pillY, pillW, pillH, 6);
     ctx.fill();
@@ -822,7 +649,7 @@ function renderHudOverlay(faces, frameW, frameH) {
       const earNorm = Math.max(0, Math.min(1, face.ear / 0.36));
       const threshNorm = 0.225 / 0.36;
 
-      ctx.fillStyle = 'rgba(9, 13, 22, 0.85)';
+      ctx.fillStyle = 'rgba(8, 12, 21, 0.85)';
       ctx.beginPath();
       ctx.roundRect(barX, barY, barW, 14, 4);
       ctx.fill();
@@ -861,15 +688,9 @@ function describeCameraError(err) {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     return 'Browser camera API unavailable. Open via http://127.0.0.1:5000.';
   }
-  if (err && err.name === 'NotAllowedError') {
-    return 'Camera permission denied — allow webcam access and click Retry Camera.';
-  }
-  if (err && err.name === 'NotFoundError') {
-    return 'No webcam detected — connect a camera and click Retry Camera.';
-  }
-  if (err && err.name === 'NotReadableError') {
-    return 'Webcam is busy in another app — close it and click Retry Camera.';
-  }
+  if (err && err.name === 'NotAllowedError') return 'Camera permission denied — click Retry Camera.';
+  if (err && err.name === 'NotFoundError') return 'No webcam detected — connect a camera and click Retry Camera.';
+  if (err && err.name === 'NotReadableError') return 'Webcam is busy in another app — close it and retry.';
   return 'Camera access was blocked or unavailable.';
 }
 
@@ -919,20 +740,12 @@ function captureAndSend() {
   }
   inFlight = true;
 
-  captureCanvas.width = video.videoWidth;
-  captureCanvas.height = video.videoHeight;
-  const ctx = captureCanvas.getContext('2d');
-  ctx.save();
-  ctx.translate(captureCanvas.width, 0);
-  ctx.scale(-1, 1);
-  ctx.drawImage(video, 0, 0, captureCanvas.width, captureCanvas.height);
-  ctx.restore();
-  const dataUrl = captureCanvas.toDataURL('image/jpeg', 0.8);
+  const snap = VA.captureMirroredJpeg(video, captureCanvas, 640, 0.78);
 
   fetch('/api/recognize/frame', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ image: dataUrl, session_id: SESSION_ID })
+    body: JSON.stringify({ image: snap.dataUrl, session_id: SESSION_ID })
   })
     .then(res => res.json())
     .then(data => {
@@ -942,7 +755,7 @@ function captureAndSend() {
 
       const faces = data.faces || [];
       facesVal.textContent = String(faces.length);
-      renderHudOverlay(faces, data.frame_width || video.videoWidth, data.frame_height || video.videoHeight);
+      scheduleHudRender(faces, data.frame_width || snap.width, data.frame_height || snap.height);
 
       if (!data.face_detected || faces.length === 0) {
         earVal.textContent = '—';
@@ -1030,7 +843,8 @@ countdownTimer = setInterval(() => {
   if (secondsLeft <= 0) endSession();
 }, 1000);
 
-pollHealth();
+VA.startNavClock();
+VA.pollHealth();
 loadSettings();
 loadInitialFeed();
 startCamera();

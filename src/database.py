@@ -55,13 +55,15 @@ def _bump_cache_epoch() -> int:
 
 
 def get_connection() -> sqlite3.Connection:
-    """Open a SQLite connection to the VisionAttend database with foreign keys enabled."""
+    """Open a SQLite connection with WAL mode, normal sync, and foreign keys enabled."""
     if DB_PATH == CONFIG_DB_PATH:
         ensure_directories()
     else:
         Path(DB_PATH).parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH, timeout=15.0)
-    conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA journal_mode=WAL;")
+    conn.execute("PRAGMA synchronous=NORMAL;")
+    conn.execute("PRAGMA foreign_keys = ON;")
     return conn
 
 
@@ -154,6 +156,9 @@ def init_db() -> None:
             conn, "attendance", "liveness_verified", "INTEGER NOT NULL DEFAULT 0"
         )
         _add_column_if_missing(conn, "attendance", "method", "TEXT NOT NULL DEFAULT 'face'")
+        _add_column_if_missing(conn, "attendance", "original_status", "TEXT")
+        _add_column_if_missing(conn, "attendance", "override_reason", "TEXT NOT NULL DEFAULT ''")
+        _add_column_if_missing(conn, "attendance", "updated_at", "TEXT")
 
         # Backfill date column for legacy rows and deduplicate keeping earliest entry
         conn.execute(
@@ -187,11 +192,30 @@ def init_db() -> None:
             "ON attendance(person_id, date)"
         )
         conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_attendance_date ON attendance(date)"
+        )
+        conn.execute(
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_people_roll_no "
             "ON people(UPPER(member_code)) WHERE member_code != ''"
         )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_people_branch ON people(department)"
+        )
 
         _seed_default_settings(conn)
+
+        # Safely migrate untouched legacy 09:30 + 15m grace default to exact 09:30 cutoff
+        ws_row = conn.execute(
+            "SELECT value FROM settings WHERE key = 'work_start_time'"
+        ).fetchone()
+        lg_row = conn.execute(
+            "SELECT value FROM settings WHERE key = 'late_grace_minutes'"
+        ).fetchone()
+        if ws_row and lg_row and ws_row[0] == "09:30" and str(lg_row[0]).strip() == "15":
+            conn.execute(
+                "UPDATE settings SET value = '0' WHERE key = 'late_grace_minutes'"
+            )
+
         conn.commit()
     finally:
         conn.close()
@@ -429,6 +453,27 @@ def add_embedding(person_id: int, vector: np.ndarray, pose_label: str = "") -> N
         conn.close()
 
 
+def replace_person_embeddings(
+    person_id: int, vector: np.ndarray, pose_label: str = ""
+) -> None:
+    """
+    Atomically replace all existing embeddings for `person_id` with a fresh
+    embedding inside a single SQLite transaction, then bump cache epoch.
+    """
+    vec = vector.astype(np.float32)
+    conn = get_connection()
+    try:
+        with conn:
+            conn.execute("DELETE FROM embeddings WHERE person_id = ?", (person_id,))
+            conn.execute(
+                "INSERT INTO embeddings (person_id, vector, dim, pose_label) VALUES (?, ?, ?, ?)",
+                (person_id, vec.tobytes(), vec.shape[0], pose_label),
+            )
+        _bump_cache_epoch()
+    finally:
+        conn.close()
+
+
 def get_all_embeddings():
     """Return a list of (person_id, name, np.ndarray) for every stored embedding."""
     conn = get_connection()
@@ -654,7 +699,7 @@ def _compute_arrival_status(now: datetime, work_start_time: str, grace_minutes: 
     except ValueError:
         t = datetime.strptime("09:30", "%H:%M").time()
     cutoff = datetime.combine(now.date(), t) + timedelta(minutes=int(grace_minutes))
-    return "Late" if now > cutoff else "Present"
+    return "Late" if now.replace(microsecond=0) > cutoff else "Present"
 
 
 def _format_hhmm(iso_ts: str) -> str:
@@ -851,6 +896,7 @@ def record_manual_attendance(
     name: Optional[str] = None,
     date_str: Optional[str] = None,
     status: str = "Present",
+    override_reason: str = "",
 ) -> Optional[dict]:
     """
     Manually mark an enrolled member Present, Late, or Excused for `date_str`
@@ -859,6 +905,7 @@ def record_manual_attendance(
     if status not in VALID_ATTENDANCE_STATUSES:
         raise ValueError(f"status must be one of {VALID_ATTENDANCE_STATUSES}")
 
+    clean_reason = (override_reason or "").strip()
     target_date = date_str or datetime.now().date().isoformat()
     today_iso = datetime.now().date().isoformat()
     if target_date == today_iso:
@@ -889,7 +936,7 @@ def record_manual_attendance(
             pid, pname, pcode, pdept = person_row
             existing = cur.execute(
                 """
-                SELECT id, timestamp
+                SELECT id, timestamp, status, original_status
                 FROM attendance
                 WHERE person_id = ? AND date = ?
                 LIMIT 1
@@ -897,15 +944,18 @@ def record_manual_attendance(
                 (pid, target_date),
             ).fetchone()
 
+            now_iso = datetime.now().isoformat()
             if existing:
-                rec_id, existing_ts = existing
+                rec_id, existing_ts, cur_status, cur_original = existing
+                orig = cur_original if cur_original else cur_status
                 cur.execute(
                     """
                     UPDATE attendance
-                    SET status = ?, method = 'manual', liveness_verified = 0
+                    SET status = ?, original_status = ?, override_reason = ?,
+                        updated_at = ?, method = 'manual', liveness_verified = 0
                     WHERE id = ?
                     """,
-                    (status, rec_id),
+                    (status, orig, clean_reason, now_iso, rec_id),
                 )
                 conn.commit()
                 return {
@@ -916,6 +966,9 @@ def record_manual_attendance(
                     "branch": pdept or "",
                     "timestamp": existing_ts,
                     "status": status,
+                    "original_status": orig,
+                    "override_reason": clean_reason,
+                    "updated_at": now_iso,
                     "method": "manual",
                 }
 
@@ -923,10 +976,18 @@ def record_manual_attendance(
                 """
                 INSERT OR IGNORE INTO attendance
                     (person_id, date, timestamp, check_out_time, duration_minutes,
-                     status, confidence, liveness_verified, method)
-                VALUES (?, ?, ?, NULL, NULL, ?, NULL, 0, 'manual')
+                     status, confidence, liveness_verified, method,
+                     original_status, override_reason, updated_at)
+                VALUES (?, ?, ?, NULL, NULL, ?, NULL, 0, 'manual', NULL, ?, ?)
                 """,
-                (pid, target_date, ts_dt.isoformat(), status),
+                (
+                    pid,
+                    target_date,
+                    ts_dt.isoformat(),
+                    status,
+                    clean_reason,
+                    now_iso if clean_reason else None,
+                ),
             )
             conn.commit()
             return {
@@ -937,26 +998,65 @@ def record_manual_attendance(
                 "branch": pdept or "",
                 "timestamp": ts_dt.isoformat(),
                 "status": status,
+                "original_status": None,
+                "override_reason": clean_reason,
+                "updated_at": now_iso if clean_reason else None,
                 "method": "manual",
             }
         finally:
             conn.close()
 
 
-def update_attendance_record(record_id: int, status: str) -> bool:
-    """Update the attendance status (`Present` | `Late` | `Excused`) of a record."""
+def update_attendance_record(
+    record_id: int,
+    status: str,
+    override_reason: Optional[str] = None,
+) -> Optional[dict]:
+    """
+    Update an attendance entry's status (`Present` | `Late` | `Excused`) and
+    record `override_reason`, preserving `original_status` on the first override.
+    """
     if status not in VALID_ATTENDANCE_STATUSES:
         raise ValueError(f"status must be one of {VALID_ATTENDANCE_STATUSES}")
+    clean_reason = (override_reason or "").strip()
+    now_iso = datetime.now().isoformat()
+
     with _attendance_write_lock:
         conn = get_connection()
         try:
             cur = conn.cursor()
+            row = cur.execute(
+                "SELECT id, status, original_status FROM attendance WHERE id = ?",
+                (record_id,),
+            ).fetchone()
+            if not row:
+                return None
+
+            _rid, cur_status, cur_original = row
+            preserved_original = cur_original if cur_original else cur_status
+
             cur.execute(
-                "UPDATE attendance SET status = ? WHERE id = ?",
-                (status, record_id),
+                """
+                UPDATE attendance
+                SET status = ?, original_status = ?, override_reason = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                (status, preserved_original, clean_reason, now_iso, record_id),
             )
             conn.commit()
-            return cur.rowcount > 0
+            updated_row = cur.execute(
+                """
+                SELECT a.id, a.person_id, p.name, p.member_code, p.department,
+                       a.timestamp, a.check_out_time, a.duration_minutes,
+                       a.status, a.confidence, a.liveness_verified, a.method,
+                       a.original_status, a.override_reason, a.updated_at
+                FROM attendance a
+                JOIN people p ON a.person_id = p.id
+                WHERE a.id = ?
+                """,
+                (record_id,),
+            ).fetchone()
+            return _row_to_attendance_dict(updated_row) if updated_row else None
         finally:
             conn.close()
 
@@ -1218,6 +1318,9 @@ def _row_to_attendance_dict(row) -> dict:
         confidence,
         liveness_verified,
         method,
+        original_status,
+        override_reason,
+        updated_at,
     ) = row
     roll_no = member_code or ""
     branch = department or ""
@@ -1236,6 +1339,9 @@ def _row_to_attendance_dict(row) -> dict:
         "check_out_time": check_out,
         "duration_minutes": duration_mins,
         "status": status or "Present",
+        "original_status": original_status or None,
+        "override_reason": override_reason or "",
+        "updated_at": updated_at,
         "confidence": round(float(confidence), 1) if confidence is not None else None,
         "liveness_verified": bool(liveness_verified),
         "method": method or "face",
@@ -1253,7 +1359,8 @@ def get_attendance_for_date(
         sql = """
             SELECT a.id, a.person_id, p.name, p.member_code, p.department,
                    a.timestamp, a.check_out_time, a.duration_minutes,
-                   a.status, a.confidence, a.liveness_verified, a.method
+                   a.status, a.confidence, a.liveness_verified, a.method,
+                   a.original_status, a.override_reason, a.updated_at
             FROM attendance a
             JOIN people p ON a.person_id = p.id
             WHERE a.date = date(?)
@@ -1281,7 +1388,8 @@ def get_attendance_range(
         sql = """
             SELECT a.id, a.person_id, p.name, p.member_code, p.department,
                    a.timestamp, a.check_out_time, a.duration_minutes,
-                   a.status, a.confidence, a.liveness_verified, a.method
+                   a.status, a.confidence, a.liveness_verified, a.method,
+                   a.original_status, a.override_reason, a.updated_at
             FROM attendance a
             JOIN people p ON a.person_id = p.id
             WHERE a.date >= date(?) AND a.date <= date(?)
@@ -1415,15 +1523,21 @@ def get_attendance_trends(
     return series
 
 
-def get_roster_with_stats(branch: Optional[str] = None) -> list[dict]:
+def get_roster_with_stats(
+    branch: Optional[str] = None,
+    query: Optional[str] = None,
+) -> list[dict]:
     """
     Return enrolled members with embedding count, Roll No, Branch, last seen
     timestamp, today's status, and real 30-day attendance rate.
+    Supports optional `branch` filter and case-insensitive `query` search across
+    name or Roll No.
     """
     today_dt = datetime.now().date()
     today_iso = today_dt.isoformat()
     window_start = (today_dt - timedelta(days=29)).isoformat()
     bf = _clean_branch_filter(branch)
+    q_clean = (query or "").strip().lower()
 
     conn = get_connection()
     try:
@@ -1435,10 +1549,19 @@ def get_roster_with_stats(branch: Optional[str] = None) -> list[dict]:
                     FROM attendance a WHERE a.person_id = p.id) AS last_seen
             FROM people p
         """
+        clauses: list[str] = []
         params: list = []
         if bf:
-            sql_people += " WHERE UPPER(p.department) = ?"
+            clauses.append("UPPER(p.department) = ?")
             params.append(bf)
+        if q_clean:
+            like = f"%{q_clean}%"
+            clauses.append(
+                "(LOWER(p.name) LIKE ? OR LOWER(p.member_code) LIKE ? OR LOWER(p.department) LIKE ?)"
+            )
+            params.extend([like, like, like])
+        if clauses:
+            sql_people += " WHERE " + " AND ".join(clauses)
         sql_people += " ORDER BY p.name COLLATE NOCASE"
         people_rows = cur.execute(sql_people, params).fetchall()
 
@@ -1531,6 +1654,129 @@ def get_roster_with_stats(branch: Optional[str] = None) -> list[dict]:
     return result
 
 
+def get_person_history(person_id: int) -> Optional[dict]:
+    """
+    Return full attendance history and summary counts for `person_id` using
+    real SQLite records, or None if the student does not exist.
+    """
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        person_row = cur.execute(
+            """
+            SELECT p.id, p.name, p.member_code, p.department, p.created_at,
+                   (SELECT COUNT(*) FROM embeddings e WHERE e.person_id = p.id) AS emb_count
+            FROM people p
+            WHERE p.id = ?
+            """,
+            (person_id,),
+        ).fetchone()
+        if not person_row:
+            return None
+
+        pid, name, member_code, department, created_at, emb_count = person_row
+        att_rows = cur.execute(
+            """
+            SELECT a.id, a.date, a.timestamp, a.status, a.original_status,
+                   a.override_reason, a.updated_at, a.confidence,
+                   a.liveness_verified, a.method
+            FROM attendance a
+            WHERE a.person_id = ?
+            ORDER BY a.date DESC, a.timestamp DESC
+            """,
+            (pid,),
+        ).fetchall()
+
+        try:
+            enroll_date = datetime.fromisoformat(created_at).date().isoformat()
+        except ValueError:
+            enroll_date = datetime.now().date().isoformat()
+
+        active_dates = {
+            r[0]
+            for r in cur.execute(
+                "SELECT DISTINCT date FROM attendance WHERE date >= date(?)",
+                (enroll_date,),
+            ).fetchall()
+            if r[0]
+        }
+    finally:
+        conn.close()
+
+    history = []
+    present_count = 0
+    late_count = 0
+    excused_count = 0
+    attended_dates: set[str] = set()
+
+    for (
+        rec_id,
+        d_str,
+        ts,
+        status,
+        orig_status,
+        reason,
+        updated_at,
+        conf,
+        liv,
+        method,
+    ) in att_rows:
+        eff_status = status or "Present"
+        if eff_status == "Late":
+            late_count += 1
+        elif eff_status == "Excused":
+            excused_count += 1
+        else:
+            present_count += 1
+        if d_str:
+            attended_dates.add(d_str)
+            active_dates.add(d_str)
+
+        history.append(
+            {
+                "id": rec_id,
+                "date": d_str,
+                "timestamp": ts,
+                "marked_time": _format_hhmm(ts),
+                "status": eff_status,
+                "original_status": orig_status or None,
+                "override_reason": reason or "",
+                "updated_at": updated_at,
+                "confidence": round(float(conf), 1) if conf is not None else None,
+                "liveness_verified": bool(liv),
+                "method": method or "face",
+            }
+        )
+
+    tracked_days = len(active_dates)
+    total_marked = present_count + late_count + excused_count
+    pct = (
+        round(min(100.0, ((present_count + late_count) / tracked_days) * 100.0), 1)
+        if tracked_days > 0
+        else 0.0
+    )
+
+    return {
+        "person": {
+            "id": pid,
+            "name": name,
+            "roll_no": member_code or "",
+            "branch": department or "",
+            "embedding_count": emb_count,
+            "created_at": created_at,
+        },
+        "stats": {
+            "total_days_marked": total_marked,
+            "present_count": present_count,
+            "late_count": late_count,
+            "excused_count": excused_count,
+            "tracked_days": tracked_days,
+            "attendance_pct": pct,
+        },
+        "history": history,
+    }
+
+
 def wipe_all() -> None:
     """Clear all enrolled people, embeddings, and attendance logs (settings preserved)."""
     conn = get_connection()
@@ -1589,6 +1835,8 @@ def export_attendance_csv(
                     dt_in.date().isoformat(),
                     dt_in.strftime("%H:%M:%S"),
                     row.get("status", "Present"),
+                    row.get("original_status") or "",
+                    row.get("override_reason") or "",
                     row.get("method", "face"),
                 ]
             )

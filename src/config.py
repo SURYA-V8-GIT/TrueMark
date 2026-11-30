@@ -18,6 +18,7 @@ APP_AUTHOR = "Surya"
 SRC_DIR = Path(__file__).resolve().parent
 ROOT_DIR = SRC_DIR.parent
 TEMPLATES_DIR = SRC_DIR / "templates"
+STATIC_DIR = SRC_DIR / "static"
 
 DATA_DIR = ROOT_DIR / "data"
 FACES_DIR = DATA_DIR / "faces"
@@ -66,7 +67,7 @@ LIVENESS_VERIFICATION_TTL_SECONDS = 12.0
 # Default persisted application settings
 DEFAULT_SETTINGS = {
     "work_start_time": "09:30",
-    "late_grace_minutes": 15,
+    "late_grace_minutes": 0,
     "checkout_cooldown_seconds": 60,
     "checkout_enabled": False,
     "recognition_threshold": 0.68,
@@ -79,7 +80,17 @@ CAPTURE_HEIGHT = 480
 RECOGNITION_EVERY_N_FRAMES = 3
 HOLD_FRAMES_REQUIRED = 8
 
-CSV_HEADERS = ["Roll No", "Name", "Branch", "Date", "Time", "Status", "Method"]
+CSV_HEADERS = [
+    "Roll No",
+    "Name",
+    "Branch",
+    "Date",
+    "Time",
+    "Status",
+    "Original Status",
+    "Reason",
+    "Method",
+]
 
 
 def ensure_directories() -> None:

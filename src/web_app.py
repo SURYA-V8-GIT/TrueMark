@@ -49,6 +49,7 @@ from .config import (
     MARGIN_RATIO,
     MAX_FACES_PER_FRAME,
     RECOGNITION_CONFIRM_COUNT,
+    STATIC_DIR,
     TEMPLATES_DIR,
     VALID_BRANCHES,
     VERIFIED_REEMBED_COOLDOWN_SECONDS,
@@ -63,7 +64,22 @@ from .face_embedder import EmbeddingCache, get_embedding, warmup_embedder
 from .liveness import LivenessVerifier
 from .model_loader import download_models, models_ready
 
-app = Flask(__name__, template_folder=str(TEMPLATES_DIR))
+app = Flask(
+    __name__,
+    template_folder=str(TEMPLATES_DIR),
+    static_folder=str(STATIC_DIR),
+)
+app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 86400
+
+
+@app.after_request
+def apply_cache_headers(response):
+    """Cache static assets locally while keeping API telemetry uncached."""
+    if request.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    elif request.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "public, max-age=86400"
+    return response
 
 _detector: Optional[FaceDetector] = None
 _pose_estimator: Optional[HeadPoseEstimator] = None
@@ -274,6 +290,11 @@ def api_attendance_manual():
     name = payload.get("name")
     date_str = payload.get("date") or datetime.now().date().isoformat()
     status = (payload.get("status") or "Present").strip()
+    override_reason = (
+        payload.get("override_reason")
+        if payload.get("override_reason") is not None
+        else payload.get("reason")
+    ) or ""
 
     if person_id is None and not (name or "").strip():
         return jsonify({"ok": False, "error": "person_id or name is required."}), 400
@@ -284,6 +305,7 @@ def api_attendance_manual():
             name=name,
             date_str=date_str,
             status=status,
+            override_reason=str(override_reason),
         )
     except ValueError as exc:
         return jsonify({"ok": False, "error": str(exc)}), 400
@@ -297,13 +319,22 @@ def api_attendance_manual():
 def api_attendance_update(record_id: int):
     payload = request.get_json(silent=True) or {}
     status = (payload.get("status") or "").strip()
+    override_reason = (
+        payload.get("override_reason")
+        if payload.get("override_reason") is not None
+        else payload.get("reason")
+    )
     try:
-        updated = db.update_attendance_record(record_id, status)
+        updated = db.update_attendance_record(
+            record_id,
+            status,
+            override_reason=str(override_reason) if override_reason is not None else "",
+        )
     except ValueError as exc:
         return jsonify({"ok": False, "error": str(exc)}), 400
     if not updated:
         return jsonify({"ok": False, "error": "Attendance record not found."}), 404
-    return jsonify({"ok": True})
+    return jsonify({"ok": True, "record": updated})
 
 
 @app.route("/api/attendance/<int:record_id>", methods=["DELETE"])
@@ -351,7 +382,16 @@ def api_attendance_export():
 @app.route("/api/roster")
 def api_roster():
     branch = request.args.get("branch")
-    return jsonify(db.get_roster_with_stats(branch=branch))
+    query = request.args.get("q")
+    return jsonify(db.get_roster_with_stats(branch=branch, query=query))
+
+
+@app.route("/api/roster/<int:person_id>/history")
+def api_roster_history(person_id: int):
+    history = db.get_person_history(person_id)
+    if history is None:
+        return jsonify({"ok": False, "error": "Member not found."}), 404
+    return jsonify({"ok": True, **history})
 
 
 @app.route("/api/roster/<int:person_id>", methods=["PUT"])
@@ -428,10 +468,15 @@ def api_enroll_quality():
 def api_enroll_capture():
     payload = request.get_json(silent=True) or {}
     mode = (payload.get("mode") or "new").strip().lower()
+    is_reimage = mode in ("existing", "reimage")
+    pose_action = (payload.get("pose_action") or "append").strip().lower()
+    if pose_action not in ("append", "replace"):
+        return jsonify({"ok": False, "error": "pose_action must be 'append' or 'replace'."}), 400
+
     pose_label = (payload.get("pose_label") or "").strip()
     image = payload.get("image")
 
-    if mode == "existing":
+    if is_reimage:
         person_id_raw = payload.get("person_id")
         name = (payload.get("name") or "").strip()
         existing = (
@@ -444,11 +489,13 @@ def api_enroll_capture():
             if row:
                 existing = db.get_person_by_id(row[0])
         if existing is None:
-            return jsonify({"ok": False, "error": "Selected member was not found."}), 404
+            return jsonify({"ok": False, "error": "Selected student was not found."}), 404
+        target_person_id = existing["id"]
         name = existing["name"]
         roll_no = existing["roll_no"]
         branch = existing["branch"]
     else:
+        target_person_id = None
         name = (payload.get("name") or "").strip()
         raw_roll = (
             payload.get("roll_no")
@@ -501,19 +548,28 @@ def api_enroll_capture():
             }
         ), 200
 
-    try:
-        person_id = db.add_person(
-            name,
-            roll_no=roll_no,
-            branch=branch,
-            require_student_fields=(mode != "existing"),
-        )
-    except ValueError as exc:
-        return jsonify({"ok": False, "error": str(exc)}), 400
-
     embedding = get_embedding(crop)
-    db.add_embedding(person_id, embedding, pose_label=pose_label)
+
+    if is_reimage and target_person_id is not None:
+        person_id = target_person_id
+        if pose_action == "replace":
+            db.replace_person_embeddings(person_id, embedding, pose_label=pose_label)
+        else:
+            db.add_embedding(person_id, embedding, pose_label=pose_label)
+    else:
+        try:
+            person_id = db.add_person(
+                name,
+                roll_no=roll_no,
+                branch=branch,
+                require_student_fields=True,
+            )
+        except ValueError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 400
+        db.add_embedding(person_id, embedding, pose_label=pose_label)
+
     _invalidate_embeddings_cache()
+    _liveness.clear_session()
 
     embedding_count = len([e for e in db.get_all_embeddings() if e[0] == person_id])
     return jsonify(
@@ -523,6 +579,7 @@ def api_enroll_capture():
             "name": name,
             "roll_no": roll_no,
             "branch": branch,
+            "pose_action": pose_action,
             "embedding_count": embedding_count,
             "quality": quality,
         }
