@@ -111,6 +111,7 @@ def get_connection() -> sqlite3.Connection:
     else:
         Path(DB_PATH).parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH, timeout=15.0)
+    conn.execute("PRAGMA busy_timeout = 15000;")
     conn.execute("PRAGMA journal_mode=WAL;")
     conn.execute("PRAGMA synchronous=NORMAL;")
     conn.execute("PRAGMA foreign_keys = ON;")
@@ -265,6 +266,14 @@ def init_db() -> None:
             "CREATE INDEX IF NOT EXISTS idx_attendance_date ON attendance(date)"
         )
         conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_attendance_date_person "
+            "ON attendance(date, person_id)"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_embeddings_person_id "
+            "ON embeddings(person_id)"
+        )
+        conn.execute(
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_people_roll_no "
             "ON people(UPPER(member_code)) WHERE member_code != ''"
         )
@@ -284,6 +293,22 @@ def init_db() -> None:
         if ws_row and lg_row and ws_row[0] == "09:30" and str(lg_row[0]).strip() == "15":
             conn.execute(
                 "UPDATE settings SET value = '0' WHERE key = 'late_grace_minutes'"
+            )
+
+        # One-time calibration of untouched legacy 0.68 recognition threshold to strict 0.58
+        cal_row = conn.execute(
+            "SELECT value FROM settings WHERE key = 'recognition_v2_calibrated'"
+        ).fetchone()
+        if not cal_row:
+            rt_row = conn.execute(
+                "SELECT value FROM settings WHERE key = 'recognition_threshold'"
+            ).fetchone()
+            if rt_row and str(rt_row[0]).strip() in ("0.68", "0.680"):
+                conn.execute(
+                    "UPDATE settings SET value = '0.58' WHERE key = 'recognition_threshold'"
+                )
+            conn.execute(
+                "INSERT OR REPLACE INTO settings (key, value) VALUES ('recognition_v2_calibrated', '1')"
             )
 
         conn.commit()
@@ -530,9 +555,17 @@ def add_person(
         conn.close()
 
 
+def _normalize_float32_vec(vector: np.ndarray) -> np.ndarray:
+    vec = np.asarray(vector, dtype=np.float32)
+    norm = float(np.linalg.norm(vec))
+    if norm > 1e-8:
+        vec = (vec / norm).astype(np.float32)
+    return vec
+
+
 def add_embedding(person_id: int, vector: np.ndarray, pose_label: str = "") -> None:
-    """Store a float32 face embedding vector for an enrolled person."""
-    vec = vector.astype(np.float32)
+    """Store an L2-normalized float32 face embedding vector for an enrolled person."""
+    vec = _normalize_float32_vec(vector)
     conn = get_connection()
     try:
         conn.execute(
@@ -550,9 +583,9 @@ def replace_person_embeddings(
 ) -> None:
     """
     Atomically replace all existing embeddings for `person_id` with a fresh
-    embedding inside a single SQLite transaction, then bump cache epoch.
+    L2-normalized embedding inside a single SQLite transaction, then bump cache epoch.
     """
-    vec = vector.astype(np.float32)
+    vec = _normalize_float32_vec(vector)
     conn = get_connection()
     try:
         with conn:
@@ -562,6 +595,19 @@ def replace_person_embeddings(
                 (person_id, vec.tobytes(), vec.shape[0], pose_label),
             )
         _bump_cache_epoch()
+    finally:
+        conn.close()
+
+
+def count_person_embeddings(person_id: int) -> int:
+    """Return total stored embeddings for `person_id` via indexed lookup."""
+    conn = get_connection()
+    try:
+        row = conn.execute(
+            "SELECT COUNT(*) FROM embeddings WHERE person_id = ?",
+            (person_id,),
+        ).fetchone()
+        return int(row[0]) if row else 0
     finally:
         conn.close()
 

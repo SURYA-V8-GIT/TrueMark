@@ -27,9 +27,13 @@ from .config import (
     LIVENESS_MIN_POSE_STD,
     LIVENESS_POSE_WINDOW,
     LIVENESS_VERIFICATION_TTL_SECONDS,
+    MAX_TRACKED_SESSIONS,
+    MAX_TRACKS_PER_SESSION,
     RECOGNITION_HISTORY_LEN,
     RIGHT_EYE_LANDMARKS,
+    SESSION_TRACK_TTL_SECONDS,
     SPOOF_LOG_COOLDOWN_SECONDS,
+    TRACK_TIMEOUT_SECONDS,
     VERIFIED_REEMBED_COOLDOWN_SECONDS,
 )
 
@@ -162,9 +166,12 @@ class LivenessVerifier:
         min_pose_std: float = LIVENESS_MIN_POSE_STD,
         min_ear_std: float = LIVENESS_MIN_EAR_STD,
         verification_ttl: float = LIVENESS_VERIFICATION_TTL_SECONDS,
-        track_timeout: float = 4.0,
+        track_timeout: float = TRACK_TIMEOUT_SECONDS,
         head_turn_min_deg: float = HEAD_TURN_CHALLENGE_MIN_DEG,
         challenge_policy: str = "random",
+        session_ttl: float = SESSION_TRACK_TTL_SECONDS,
+        max_tracks_per_session: int = MAX_TRACKS_PER_SESSION,
+        max_sessions: int = MAX_TRACKED_SESSIONS,
     ):
         self.ear_low = ear_low
         self.ear_high = ear_high
@@ -178,17 +185,21 @@ class LivenessVerifier:
         self.challenge_policy = (
             challenge_policy if challenge_policy in ("random", "blink", "turn") else "random"
         )
+        self.session_ttl = session_ttl
+        self.max_tracks_per_session = max(1, int(max_tracks_per_session))
+        self.max_sessions = max(1, int(max_sessions))
 
         self._lock = threading.RLock()
         self._sessions: dict[str, dict[int, _FaceTrack]] = {}
         self._next_track_id = 1
+        self._last_global_prune_ts = 0.0
 
     def _pick_challenge(self) -> str:
         if self.challenge_policy in ("blink", "turn"):
             return self.challenge_policy
         return random.choice(("blink", "turn"))
 
-    def _prune_stale_locked(self, tracks: dict[int, _FaceTrack], now: float) -> None:
+    def _prune_stale_locked(self, tracks: dict[int, _FaceTrack], now: float) -> int:
         stale = [
             tid
             for tid, tr in tracks.items()
@@ -196,6 +207,49 @@ class LivenessVerifier:
         ]
         for tid in stale:
             del tracks[tid]
+        evicted = len(stale)
+        if len(tracks) > self.max_tracks_per_session:
+            overflow = len(tracks) - self.max_tracks_per_session
+            oldest = sorted(tracks.items(), key=lambda item: item[1].last_seen_ts)[:overflow]
+            for tid, _ in oldest:
+                del tracks[tid]
+                evicted += 1
+        return evicted
+
+    def _prune_all_sessions_locked(self, now: float) -> int:
+        evicted = 0
+        empty_sessions = []
+        session_last_seen: list[tuple[str, float]] = []
+        for sid, tracks in self._sessions.items():
+            evicted += self._prune_stale_locked(tracks, now)
+            if not tracks:
+                empty_sessions.append(sid)
+                continue
+            latest = max(tr.last_seen_ts for tr in tracks.values())
+            if (now - latest) > self.session_ttl:
+                empty_sessions.append(sid)
+                evicted += len(tracks)
+            else:
+                session_last_seen.append((sid, latest))
+
+        for sid in empty_sessions:
+            self._sessions.pop(sid, None)
+
+        if len(self._sessions) > self.max_sessions:
+            overflow = len(self._sessions) - self.max_sessions
+            session_last_seen.sort(key=lambda item: item[1])
+            for sid, _ in session_last_seen[:overflow]:
+                evicted += len(self._sessions.get(sid, {}))
+                self._sessions.pop(sid, None)
+
+        self._last_global_prune_ts = now
+        return evicted
+
+    def prune(self, now: Optional[float] = None) -> int:
+        """Evict expired tracks and inactive sessions to keep memory bounded."""
+        ts = time.monotonic() if now is None else now
+        with self._lock:
+            return self._prune_all_sessions_locked(ts)
 
     def match_or_create_track(
         self,
@@ -215,6 +269,8 @@ class LivenessVerifier:
         max_dist = max(80.0, frame_diag * (0.26 if num_faces == 1 else 0.18))
 
         with self._lock:
+            if (ts - self._last_global_prune_ts) >= 5.0 or len(self._sessions) >= self.max_sessions:
+                self._prune_all_sessions_locked(ts)
             tracks = self._sessions.setdefault(session_id, {})
             self._prune_stale_locked(tracks, ts)
 
@@ -407,6 +463,9 @@ class LivenessVerifier:
                 tr.initial_yaw = None
                 tr.max_yaw_delta = 0.0
                 tr.verified_until_ts = None
+                tr.verified_person_id = None
+                tr.verified_person_meta = None
+                tr.verified_scan_result = None
             tr.last_person_id = person_id
             tr.candidate_history.append(person_id)
             return tr.candidate_history.count(person_id)
@@ -458,12 +517,12 @@ class LivenessVerifier:
         ts = time.monotonic() if now is None else now
         with self._lock:
             tr = self._sessions.get(session_id, {}).get(track_id)
-            if tr is None or tr.verified_until_ts is None:
+            if tr is None or tr.verified_until_ts is None or tr.verified_person_id is None:
                 return None
             if ts > tr.verified_until_ts:
                 tr.verified_until_ts = None
                 return None
-            if bbox_iou(tr.bbox, bbox) < 0.35:
+            if bbox_iou(tr.bbox, bbox) < 0.40:
                 tr.verified_until_ts = None
                 return None
             return {

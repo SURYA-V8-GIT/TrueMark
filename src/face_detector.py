@@ -3,6 +3,7 @@ Face detection, landmark/EAR extraction, CLAHE lighting normalization, head-pose
 estimation, and lightweight enrollment quality checks built on MediaPipe Tasks.
 """
 
+import math
 from pathlib import Path
 from typing import Optional
 
@@ -13,14 +14,25 @@ from mediapipe.tasks.python import vision
 from mediapipe.tasks.python.core.base_options import BaseOptions
 
 from .config import (
+    ALIGNED_FACE_SIZE,
     CLAHE_BRIGHT_THRESHOLD,
     CLAHE_DARK_THRESHOLD,
     DETECTION_MAX_WIDTH,
     DETECTOR_MODEL_PATH,
     LANDMARKER_MODEL_PATH,
+    LEFT_EYE_LANDMARKS,
     MAX_FACES_PER_FRAME,
     MIN_FACE_WIDTH_PX,
     QUALITY_WARN_BLUR_VARIANCE,
+    RECOGNITION_MAX_BRIGHTNESS,
+    RECOGNITION_MAX_PITCH_DEG,
+    RECOGNITION_MAX_ROLL_DEG,
+    RECOGNITION_MAX_YAW_DEG,
+    RECOGNITION_MIN_BLUR_VARIANCE,
+    RECOGNITION_MIN_BRIGHTNESS,
+    RECOGNITION_MIN_CONTRAST,
+    RECOGNITION_MIN_FACE_PX,
+    RIGHT_EYE_LANDMARKS,
 )
 from .liveness import extract_ears_from_landmarks
 
@@ -54,7 +66,8 @@ def _downscale_for_detection(
 
 def normalize_lighting_clahe(crop_bgr: np.ndarray) -> tuple[np.ndarray, bool, float]:
     """
-    Apply CLAHE to the LAB L-channel when a face crop is dim (< 65) or harsh (> 210).
+    Apply gentle LAB L-channel CLAHE when a face crop is dim (< 65) or harsh (> 210),
+    capping clip limit on dark/low-contrast frames to avoid amplifying sensor noise.
     Returns `(processed_bgr, clahe_applied, mean_brightness)`.
     """
     if crop_bgr is None or crop_bgr.size == 0:
@@ -63,11 +76,123 @@ def normalize_lighting_clahe(crop_bgr: np.ndarray) -> tuple[np.ndarray, bool, fl
     l_chan, a_chan, b_chan = cv2.split(lab)
     mean_l = float(np.mean(l_chan))
     if mean_l < CLAHE_DARK_THRESHOLD or mean_l > CLAHE_BRIGHT_THRESHOLD:
-        clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
+        std_l = float(np.std(l_chan))
+        if mean_l < CLAHE_DARK_THRESHOLD:
+            clip_limit = 1.2 if (mean_l < 35.0 or std_l < 12.0) else 1.5
+        else:
+            clip_limit = 1.8
+        tile_grid = (4, 4) if min(crop_bgr.shape[:2]) <= 160 else (8, 8)
+        clahe = cv2.createCLAHE(clipLimit=clip_limit, tileGridSize=tile_grid)
         l_norm = clahe.apply(l_chan)
         merged = cv2.merge((l_norm, a_chan, b_chan))
         return cv2.cvtColor(merged, cv2.COLOR_LAB2BGR), True, mean_l
     return crop_bgr, False, mean_l
+
+
+def _point_xy(landmark, width: int, height: int) -> tuple[float, float]:
+    if hasattr(landmark, "x") and hasattr(landmark, "y"):
+        return float(landmark.x) * width, float(landmark.y) * height
+    return float(landmark[0]) * width, float(landmark[1]) * height
+
+
+def extract_eye_centers(
+    landmarks,
+    frame_width: int,
+    frame_height: int,
+) -> Optional[tuple[tuple[float, float], tuple[float, float]]]:
+    """
+    Compute `(left_eye_xy, right_eye_xy)` in image pixels from MediaPipe eye landmarks,
+    ordered viewer-left first, or return None if landmarks are missing/degenerate.
+    """
+    if landmarks is None or frame_width <= 0 or frame_height <= 0:
+        return None
+    req_len = max(max(LEFT_EYE_LANDMARKS), max(RIGHT_EYE_LANDMARKS)) + 1
+    if len(landmarks) < req_len:
+        return None
+
+    l_pts = [_point_xy(landmarks[i], frame_width, frame_height) for i in LEFT_EYE_LANDMARKS]
+    r_pts = [_point_xy(landmarks[i], frame_width, frame_height) for i in RIGHT_EYE_LANDMARKS]
+
+    lx = sum(p[0] for p in l_pts) / len(l_pts)
+    ly = sum(p[1] for p in l_pts) / len(l_pts)
+    rx = sum(p[0] for p in r_pts) / len(r_pts)
+    ry = sum(p[1] for p in r_pts) / len(r_pts)
+
+    if lx > rx:
+        lx, ly, rx, ry = rx, ry, lx, ly
+
+    if math.hypot(rx - lx, ry - ly) < 6.0:
+        return None
+    return (lx, ly), (rx, ry)
+
+
+def align_face_crop(
+    frame_bgr: np.ndarray,
+    landmarks=None,
+    raw_bbox: Optional[tuple[int, int, int, int]] = None,
+    fallback_crop: Optional[np.ndarray] = None,
+    output_size: int = ALIGNED_FACE_SIZE,
+) -> np.ndarray:
+    """
+    Produce a canonical `(output_size, output_size, 3)` BGR face crop using fast
+    2D affine eye-level alignment from MediaPipe eye centers, falling back to a
+    tight box crop when landmarks are unavailable.
+    """
+    if frame_bgr is None or frame_bgr.size == 0:
+        if fallback_crop is not None and fallback_crop.size > 0:
+            return cv2.resize(fallback_crop, (output_size, output_size), interpolation=cv2.INTER_LINEAR)
+        return np.zeros((output_size, output_size, 3), dtype=np.uint8)
+
+    h, w = frame_bgr.shape[:2]
+    eyes = extract_eye_centers(landmarks, w, h)
+    if eyes is not None:
+        (lx, ly), (rx, ry) = eyes
+        dx = rx - lx
+        dy = ry - ly
+        dist = math.hypot(dx, dy)
+        if dist >= 6.0:
+            scale_ref = output_size / 112.0
+            dst_lx = 38.2946 * scale_ref
+            dst_rx = 73.7054 * scale_ref
+            dst_ly = 51.6000 * scale_ref
+            desired_dist = dst_rx - dst_lx
+            scale = desired_dist / dist
+            cos_a = (dx / dist) * scale
+            sin_a = (dy / dist) * scale
+            tx = dst_lx - (cos_a * lx + sin_a * ly)
+            ty = dst_ly - (-sin_a * lx + cos_a * ly)
+            mat = np.array(
+                [[cos_a, sin_a, tx], [-sin_a, cos_a, ty]],
+                dtype=np.float32,
+            )
+            interp = cv2.INTER_AREA if scale < 1.0 else cv2.INTER_LINEAR
+            return cv2.warpAffine(
+                frame_bgr,
+                mat,
+                (output_size, output_size),
+                flags=interp,
+                borderMode=cv2.BORDER_REPLICATE,
+            )
+
+    crop = None
+    if raw_bbox is not None:
+        rx1, ry1, rx2, ry2 = raw_bbox
+        bw = max(1, rx2 - rx1)
+        bh = max(1, ry2 - ry1)
+        pad_x = int(round(bw * 0.08))
+        pad_y = int(round(bh * 0.08))
+        cx1 = max(0, rx1 - pad_x)
+        cy1 = max(0, ry1 - pad_y)
+        cx2 = min(w, rx2 + pad_x)
+        cy2 = min(h, ry2 + pad_y)
+        if cx2 > cx1 and cy2 > cy1:
+            crop = frame_bgr[cy1:cy2, cx1:cx2]
+
+    if crop is None or crop.size == 0:
+        crop = fallback_crop if (fallback_crop is not None and fallback_crop.size > 0) else frame_bgr
+
+    interp = cv2.INTER_AREA if min(crop.shape[:2]) > output_size else cv2.INTER_LINEAR
+    return cv2.resize(crop, (output_size, output_size), interpolation=interp)
 
 
 def _euler_from_matrix(matrix_raw) -> tuple[float, float, float]:
@@ -351,4 +476,101 @@ def assess_frame_quality(
         "roll": round(float(pose[2]), 1) if pose is not None else None,
         "hints": hints,
         "warnings": warnings,
+    }
+
+
+def assess_recognition_quality(
+    frame_bgr: np.ndarray,
+    crop_bgr: np.ndarray,
+    raw_bbox: Optional[tuple[int, int, int, int]] = None,
+    pose: Optional[tuple[float, float, float]] = None,
+) -> dict:
+    """
+    Pre-recognition quality gate run before ArcFace inference on live frames.
+
+    Validates face size, moderate head pose bounds, brightness/contrast sanity,
+    and Laplacian sharpness, returning neutral user guidance when rejected so
+    poor frames never trigger false "Unrecognized" flashes or bad embeddings.
+    """
+    fh, fw = frame_bgr.shape[:2]
+    _ = (fh, fw)
+    if raw_bbox is not None:
+        rx1, ry1, rx2, ry2 = raw_bbox
+        face_w = max(0, int(rx2) - int(rx1))
+        face_h = max(0, int(ry2) - int(ry1))
+    elif crop_bgr is not None and crop_bgr.size > 0:
+        face_h, face_w = crop_bgr.shape[:2]
+    else:
+        face_w, face_h = 0, 0
+
+    eval_crop = crop_bgr
+    if crop_bgr is not None and crop_bgr.size > 0:
+        ch, cw = crop_bgr.shape[:2]
+        if ch >= 48 and cw >= 48:
+            my = int(ch * 0.14)
+            mx = int(cw * 0.14)
+            inner = crop_bgr[my : ch - my, mx : cw - mx]
+            if inner.size > 0 and inner.shape[0] >= 24 and inner.shape[1] >= 24:
+                eval_crop = inner
+
+    if eval_crop is None or eval_crop.size == 0:
+        return {
+            "passed": False,
+            "reason": "too_small",
+            "guidance": "Move closer",
+            "sharpness": 0.0,
+            "brightness": 0.0,
+            "contrast": 0.0,
+            "face_width_px": int(face_w),
+            "face_height_px": int(face_h),
+        }
+
+    gray = cv2.cvtColor(eval_crop, cv2.COLOR_BGR2GRAY)
+    sharpness = float(cv2.Laplacian(gray, cv2.CV_64F).var())
+    brightness = float(np.mean(gray))
+    contrast = float(np.std(gray))
+
+    size_ok = face_w >= RECOGNITION_MIN_FACE_PX and face_h >= RECOGNITION_MIN_FACE_PX
+    pose_ok = True
+    if pose is not None:
+        yaw, pitch, roll = float(pose[0]), float(pose[1]), float(pose[2])
+        pose_ok = (
+            abs(yaw) <= RECOGNITION_MAX_YAW_DEG
+            and abs(pitch) <= RECOGNITION_MAX_PITCH_DEG
+            and abs(roll) <= RECOGNITION_MAX_ROLL_DEG
+        )
+
+    reason = None
+    guidance = "OK"
+    if not size_ok:
+        reason = "too_small"
+        guidance = "Move closer"
+    elif not pose_ok:
+        reason = "pose_extreme"
+        guidance = "Face camera"
+    elif brightness < RECOGNITION_MIN_BRIGHTNESS:
+        reason = "too_dark"
+        guidance = "Improve lighting"
+    elif brightness > RECOGNITION_MAX_BRIGHTNESS:
+        reason = "too_bright"
+        guidance = "Reduce glare"
+    elif contrast < RECOGNITION_MIN_CONTRAST:
+        reason = "low_contrast"
+        guidance = "Improve lighting"
+    elif sharpness < RECOGNITION_MIN_BLUR_VARIANCE:
+        reason = "blurry"
+        guidance = "Hold still"
+
+    return {
+        "passed": reason is None,
+        "reason": reason,
+        "guidance": guidance,
+        "sharpness": round(sharpness, 1),
+        "brightness": round(brightness, 1),
+        "contrast": round(contrast, 1),
+        "face_width_px": int(face_w),
+        "face_height_px": int(face_h),
+        "yaw": round(float(pose[0]), 1) if pose is not None else None,
+        "pitch": round(float(pose[1]), 1) if pose is not None else None,
+        "roll": round(float(pose[2]), 1) if pose is not None else None,
     }

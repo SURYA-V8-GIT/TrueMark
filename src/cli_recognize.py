@@ -14,11 +14,19 @@ from .config import (
     CAPTURE_WIDTH,
     MARGIN_RATIO,
     MAX_FACES_PER_FRAME,
+    MIN_RUNNER_UP_MARGIN,
     RECOGNITION_CONFIRM_COUNT,
     RECOGNITION_EVERY_N_FRAMES,
+    VERIFIED_REEMBED_COOLDOWN_SECONDS,
 )
-from .face_detector import FaceDetector, HeadPoseEstimator, match_landmarks_to_bbox
-from .face_embedder import EmbeddingCache, cosine_distance, get_embedding
+from .face_detector import (
+    FaceDetector,
+    HeadPoseEstimator,
+    align_face_crop,
+    assess_recognition_quality,
+    match_landmarks_to_bbox,
+)
+from .face_embedder import EmbeddingCache, cosine_distance, get_embedding, warmup_embedder
 from .liveness import LivenessVerifier
 from .model_loader import download_models, models_ready
 from .spoof_detector import MobileScreenSpoofDetector
@@ -70,6 +78,7 @@ def run_recognition(camera_index: int = 0) -> None:
     pose_estimator = HeadPoseEstimator(num_faces=MAX_FACES_PER_FRAME)
     liveness = LivenessVerifier()
     spoof_detector = MobileScreenSpoofDetector()
+    warmup_embedder()
 
     print(
         f"[{APP_NAME}] Live recognition started "
@@ -145,23 +154,69 @@ def run_recognition(camera_index: int = 0) -> None:
                             continue
 
                         need_liveness = liveness_required or bool(spoof_res["borderline"])
-                        embedding = get_embedding(face["crop"])
+                        recent = liveness.get_recent_verification("cli", track_id, bbox)
+                        if (
+                            recent is not None
+                            and not (need_liveness and not live.liveness_verified)
+                        ):
+                            scan = db.process_attendance_scan(
+                                recent["person_id"],
+                                confidence=recent["person_meta"]["confidence_pct"],
+                                liveness_verified=live.liveness_verified,
+                                method="face",
+                            )
+                            tag = (
+                                "Marked"
+                                if scan["state"] == "marked"
+                                else f"Already Marked ({scan['marked_time']})"
+                            )
+                            meta = recent["person_meta"]
+                            code_part = f" [{meta['roll_no']}]" if meta["roll_no"] else ""
+                            label = f"{meta['name']}{code_part} - {tag}"
+                            color = (129, 185, 16) if scan["state"] == "marked" else (248, 189, 56)
+                            new_overlays.append((bbox, label, color))
+                            continue
+
+                        if need_liveness and not live.liveness_verified:
+                            new_overlays.append((bbox, live.challenge_prompt, (0, 180, 255)))
+                            continue
+
+                        rq = assess_recognition_quality(
+                            frame,
+                            face["crop"],
+                            raw_bbox=raw_bbox,
+                            pose=lm["pose"] if lm else None,
+                        )
+                        if not rq["passed"]:
+                            new_overlays.append((bbox, rq["guidance"], (0, 180, 255)))
+                            continue
+
+                        aligned_crop = align_face_crop(
+                            frame,
+                            landmarks=lm.get("landmarks") if lm else None,
+                            raw_bbox=raw_bbox,
+                            fallback_crop=face["crop"],
+                        )
+                        embedding = get_embedding(aligned_crop)
                         match = cache.match(
-                            embedding, threshold=threshold, margin_ratio=MARGIN_RATIO
+                            embedding,
+                            threshold=threshold,
+                            margin_ratio=MARGIN_RATIO,
+                            min_margin_abs=MIN_RUNNER_UP_MARGIN,
                         )
 
                         if not match.get("matched"):
                             liveness.push_candidate("cli", track_id, None)
-                            label = "Unrecognized"
-                            color = (0, 0, 255)
+                            if match.get("uncertain"):
+                                label = "Hold steady - verifying"
+                                color = (0, 180, 255)
+                            else:
+                                label = "Unrecognized"
+                                color = (0, 0, 255)
                         else:
                             cnt = liveness.push_candidate("cli", track_id, match["person_id"])
-                            needed = 1 if match.get("fast_track") else RECOGNITION_CONFIRM_COUNT
-                            if cnt < needed:
+                            if cnt < RECOGNITION_CONFIRM_COUNT:
                                 label = "Scanning..."
-                                color = (0, 180, 255)
-                            elif need_liveness and not live.liveness_verified:
-                                label = live.challenge_prompt
                                 color = (0, 180, 255)
                             else:
                                 scan = db.process_attendance_scan(
@@ -169,6 +224,20 @@ def run_recognition(camera_index: int = 0) -> None:
                                     confidence=match["confidence_pct"],
                                     liveness_verified=live.liveness_verified,
                                     method="face",
+                                )
+                                person_meta = {
+                                    "name": match["name"],
+                                    "roll_no": match["roll_no"],
+                                    "branch": match["branch"],
+                                    "confidence_pct": match["confidence_pct"],
+                                }
+                                liveness.mark_track_verified(
+                                    "cli",
+                                    track_id,
+                                    match["person_id"],
+                                    person_meta,
+                                    scan,
+                                    cooldown_seconds=VERIFIED_REEMBED_COOLDOWN_SECONDS,
                                 )
                                 tag = (
                                     "Marked"

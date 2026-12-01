@@ -17,6 +17,7 @@ from .config import (
     FAST_TRACK_MAX_DISTANCE,
     FAST_TRACK_MIN_MARGIN,
     MARGIN_RATIO,
+    MIN_RUNNER_UP_MARGIN,
 )
 from .face_detector import normalize_lighting_clahe
 
@@ -25,11 +26,52 @@ MODEL_NAME = "ArcFace"
 DEFAULT_THRESHOLDS = {
     "Facenet": 0.40,
     "Facenet512": 0.30,
-    "ArcFace": 0.68,
+    "ArcFace": 0.58,
     "VGG-Face": 0.40,
 }
 
 _infer_lock = threading.RLock()
+_arcface_compiled = False
+
+
+def _ensure_compiled_arcface() -> None:
+    """
+    Bind a compiled `@tf.function` forward pass onto DeepFace's cached ArcFace
+    client so subsequent `DeepFace.represent(..., align=False)` calls avoid
+    per-frame eager Keras Python dispatch overhead.
+    """
+    global _arcface_compiled
+    if _arcface_compiled:
+        return
+    try:
+        import tensorflow as tf
+        from deepface.modules import modeling
+
+        client = modeling.build_model(task="facial_recognition", model_name=MODEL_NAME)
+        keras_model = getattr(client, "model", None)
+        if keras_model is None:
+            return
+        orig_forward = client.forward
+
+        @tf.function(
+            input_signature=[tf.TensorSpec(shape=(1, 112, 112, 3), dtype=tf.float32)],
+        )
+        def _compiled_call(batch_tensor):
+            return keras_model(batch_tensor, training=False)
+
+        def _fast_forward(img):
+            arr = np.asarray(img, dtype=np.float32)
+            if arr.ndim == 3:
+                arr = np.expand_dims(arr, axis=0)
+            if arr.shape == (1, 112, 112, 3):
+                return _compiled_call(arr).numpy()[0].tolist()
+            return orig_forward(arr)
+
+        client.forward = _fast_forward
+        _arcface_compiled = True
+    except Exception:
+        # Defensive fallback: standard DeepFace eager forward still works.
+        pass
 
 
 def l2_normalize(vec: np.ndarray) -> np.ndarray:
@@ -43,25 +85,31 @@ def l2_normalize(vec: np.ndarray) -> np.ndarray:
 
 def get_embedding(face_crop_bgr: np.ndarray, apply_clahe: bool = True) -> np.ndarray:
     """
-    Compute a 1D float32 face embedding vector from a pre-cropped BGR face image,
-    applying CLAHE lighting normalization on dim/harsh crops before inference.
+    Compute an L2-normalized 1D float32 face embedding vector from an aligned
+    face crop, applying gentle CLAHE normalization on dim/harsh crops before inference.
     """
     processed = face_crop_bgr
     if apply_clahe and face_crop_bgr is not None and face_crop_bgr.size > 0:
         processed, _, _ = normalize_lighting_clahe(face_crop_bgr)
     with _infer_lock:
+        if not _arcface_compiled and type(DeepFace.represent).__name__ == "function":
+            _ensure_compiled_arcface()
         result = DeepFace.represent(
             img_path=processed,
             model_name=MODEL_NAME,
             detector_backend="skip",
             enforce_detection=False,
+            align=False,
         )
-    return np.array(result[0]["embedding"], dtype=np.float32)
+    return l2_normalize(np.array(result[0]["embedding"], dtype=np.float32))
 
 
 def warmup_embedder() -> np.ndarray:
-    """Run one lightweight dummy ArcFace forward pass to pre-compile TF graphs."""
-    dummy = np.zeros((112, 112, 3), dtype=np.uint8)
+    """Pre-compile and trace the ArcFace TensorFlow graph with a realistic dummy (112, 112, 3) uint8 crop."""
+    with _infer_lock:
+        _ensure_compiled_arcface()
+    rng = np.random.default_rng(0)
+    dummy = rng.integers(32, 224, size=(112, 112, 3), dtype=np.uint8)
     return get_embedding(dummy, apply_clahe=False)
 
 
@@ -103,6 +151,7 @@ class EmbeddingCache:
 
     def __init__(self):
         self._lock = threading.RLock()
+        self._load_lock = threading.Lock()
         self._cache: dict[int, dict] = {}
         self._people_meta: list[dict] = []
         self._matrix: Optional[np.ndarray] = None
@@ -205,21 +254,31 @@ class EmbeddingCache:
             if self._epoch is not None and current_epoch is not None and self._epoch == current_epoch:
                 return self._cache
 
-        records = loader_fn()
-        return self.build_from_records(records, epoch=current_epoch)
+        with self._load_lock:
+            with self._lock:
+                if self._epoch is not None and current_epoch is not None and self._epoch == current_epoch:
+                    return self._cache
+            records = loader_fn()
+            return self.build_from_records(records, epoch=current_epoch)
 
     def match(
         self,
         query_embedding: np.ndarray,
         threshold: Optional[float] = None,
         margin_ratio: float = MARGIN_RATIO,
+        min_margin_abs: Optional[float] = MIN_RUNNER_UP_MARGIN,
     ) -> dict:
         """
-        Compute cosine distances against all stored embeddings and centroids in a
-        single vectorized NumPy matrix-vector product (`1.0 - matrix @ q`), enforce
-        runner-up margin rejection, and report whether 1-frame fast-track applies.
+        Compute cosine distances against all stored embeddings (`(M, D)`) and person
+        centroids (`(P, D)`) via vectorized BLAS dot products (`1.0 - matrix @ q`).
+
+        Requires BOTH best-pose distance AND centroid distance to pass strict
+        ArcFace thresholds, and enforces a strict runner-up gap between the best
+        and second-best student to prevent misidentification.
         """
         thresh = get_threshold() if threshold is None else float(threshold)
+        pose_thresh = thresh
+        centroid_thresh = thresh
         q = l2_normalize(query_embedding)
 
         with self._lock:
@@ -228,7 +287,8 @@ class EmbeddingCache:
             row_idx = self._row_person_idx
             people_meta = self._people_meta
 
-        if matrix is None or centroid_matrix is None or row_idx is None or not people_meta:
+        num_people = len(people_meta)
+        if matrix is None or centroid_matrix is None or row_idx is None or num_people == 0:
             return {
                 "matched": False,
                 "uncertain": False,
@@ -238,16 +298,23 @@ class EmbeddingCache:
             }
 
         # Single vectorized matrix-vector dot products across all embeddings & centroids
-        pose_dists = 1.0 - (matrix @ q)
-        centroid_dists = 1.0 - (centroid_matrix @ q)
+        pose_dists = np.clip(1.0 - (matrix @ q), 0.0, 2.0)
+        centroid_dists = np.clip(1.0 - (centroid_matrix @ q), 0.0, 2.0)
 
-        min_pose_dists = np.full(len(people_meta), 2.0, dtype=np.float32)
+        min_pose_dists = np.full(num_people, 2.0, dtype=np.float32)
         np.minimum.at(min_pose_dists, row_idx, pose_dists)
-        best_dists = np.clip(np.minimum(centroid_dists, min_pose_dists), 0.0, 2.0)
+        combined_dists = np.clip(0.60 * min_pose_dists + 0.40 * centroid_dists, 0.0, 2.0)
 
-        order = np.argsort(best_dists)
+        if num_people > 5:
+            cand_idx = np.argpartition(combined_dists, 5)[:5]
+            order = cand_idx[np.argsort(combined_dists[cand_idx])]
+        else:
+            order = np.argsort(combined_dists)
+
         idx0 = int(order[0])
-        dist = float(best_dists[idx0])
+        dist = float(combined_dists[idx0])
+        best_pose_dist = float(min_pose_dists[idx0])
+        best_centroid_dist = float(centroid_dists[idx0])
         best_meta = people_meta[idx0]
         confidence_pct = distance_to_confidence(dist, thresh)
 
@@ -257,14 +324,20 @@ class EmbeddingCache:
                 "name": people_meta[int(i)]["name"],
                 "roll_no": people_meta[int(i)]["roll_no"],
                 "branch": people_meta[int(i)]["branch"],
-                "distance": float(best_dists[int(i)]),
-                "centroid_distance": float(np.clip(centroid_dists[int(i)], 0.0, 2.0)),
-                "pose_distance": float(np.clip(min_pose_dists[int(i)], 0.0, 2.0)),
+                "distance": float(combined_dists[int(i)]),
+                "combined_distance": float(combined_dists[int(i)]),
+                "centroid_distance": float(centroid_dists[int(i)]),
+                "pose_distance": float(min_pose_dists[int(i)]),
             }
             for i in order[:5]
         ]
 
-        if dist > thresh:
+        passes_thresholds = (
+            best_pose_dist <= pose_thresh
+            and best_centroid_dist <= centroid_thresh
+            and dist <= thresh
+        )
+        if not passes_thresholds:
             return {
                 "matched": False,
                 "uncertain": False,
@@ -272,12 +345,16 @@ class EmbeddingCache:
                 "fast_track": False,
                 "person_id": None,
                 "distance": round(dist, 3),
+                "combined_distance": round(dist, 3),
+                "pose_distance": round(best_pose_dist, 3),
+                "centroid_distance": round(best_centroid_dist, 3),
                 "confidence_pct": confidence_pct,
                 "ranked": ranked,
             }
 
-        margin = float(best_dists[int(order[1])] - dist) if len(order) > 1 else None
-        min_margin = thresh * margin_ratio
+        margin = float(combined_dists[int(order[1])] - dist) if len(order) > 1 else None
+        abs_floor = 0.0 if min_margin_abs is None else float(min_margin_abs)
+        min_margin = max(abs_floor, thresh * float(margin_ratio))
 
         if margin is not None and margin < min_margin:
             return {
@@ -287,6 +364,9 @@ class EmbeddingCache:
                 "fast_track": False,
                 "person_id": None,
                 "distance": round(dist, 3),
+                "combined_distance": round(dist, 3),
+                "pose_distance": round(best_pose_dist, 3),
+                "centroid_distance": round(best_centroid_dist, 3),
                 "confidence_pct": confidence_pct,
                 "margin": round(margin, 3),
                 "margin_needed": round(float(min_margin), 3),
@@ -309,8 +389,9 @@ class EmbeddingCache:
             "member_code": best_meta["member_code"],
             "department": best_meta["department"],
             "distance": round(dist, 3),
-            "centroid_distance": round(float(np.clip(centroid_dists[idx0], 0.0, 2.0)), 3),
-            "pose_distance": round(float(np.clip(min_pose_dists[idx0], 0.0, 2.0)), 3),
+            "combined_distance": round(dist, 3),
+            "centroid_distance": round(best_centroid_dist, 3),
+            "pose_distance": round(best_pose_dist, 3),
             "confidence_pct": confidence_pct,
             "margin": round(margin, 3) if margin is not None else None,
             "margin_needed": round(float(min_margin), 3),

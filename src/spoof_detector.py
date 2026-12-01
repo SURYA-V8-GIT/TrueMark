@@ -25,6 +25,7 @@ import numpy as np
 from .config import (
     LEFT_EYE_LANDMARKS,
     RIGHT_EYE_LANDMARKS,
+    SPOOF_MAX_TRACKS,
     SPOOF_ROLLING_WINDOW,
     SPOOF_SENSITIVITY_PRESETS,
     SPOOF_SIGNAL_WEIGHTS,
@@ -81,8 +82,9 @@ class MobileScreenSpoofDetector:
     smartphone screens, tablet displays, and printed photos.
     """
 
-    def __init__(self, track_timeout: float = 6.0):
+    def __init__(self, track_timeout: float = 6.0, max_tracks: int = SPOOF_MAX_TRACKS):
         self.track_timeout = track_timeout
+        self.max_tracks = max(1, int(max_tracks))
         self._lock = threading.RLock()
         self._tracks: dict[tuple[str, int], _SpoofTrackState] = {}
 
@@ -96,12 +98,13 @@ class MobileScreenSpoofDetector:
                 for k in keys:
                     del self._tracks[k]
 
-    def _get_track_locked(
-        self,
-        session_id: str,
-        track_id: int,
-        now: float,
-    ) -> _SpoofTrackState:
+    def prune(self, now: Optional[float] = None) -> int:
+        """Evict expired or overflow spoof track buffers to cap memory usage."""
+        ts = time.monotonic() if now is None else now
+        with self._lock:
+            return self._prune_locked(ts)
+
+    def _prune_locked(self, now: float) -> int:
         stale = [
             k
             for k, st in self._tracks.items()
@@ -109,10 +112,29 @@ class MobileScreenSpoofDetector:
         ]
         for k in stale:
             del self._tracks[k]
+        evicted = len(stale)
+        if len(self._tracks) > self.max_tracks:
+            overflow = len(self._tracks) - self.max_tracks
+            oldest = sorted(self._tracks.items(), key=lambda item: item[1].last_seen_ts)[:overflow]
+            for k, _ in oldest:
+                del self._tracks[k]
+                evicted += 1
+        return evicted
+
+    def _get_track_locked(
+        self,
+        session_id: str,
+        track_id: int,
+        now: float,
+    ) -> _SpoofTrackState:
+        self._prune_locked(now)
 
         key = (session_id, track_id)
         st = self._tracks.get(key)
         if st is None:
+            if len(self._tracks) >= self.max_tracks:
+                oldest_key = min(self._tracks.items(), key=lambda item: item[1].last_seen_ts)[0]
+                del self._tracks[oldest_key]
             st = _SpoofTrackState(last_seen_ts=now)
             self._tracks[key] = st
         st.last_seen_ts = now

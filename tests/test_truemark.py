@@ -13,6 +13,7 @@ import json
 from pathlib import Path
 import sqlite3
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 import zipfile
@@ -23,7 +24,12 @@ import numpy as np
 from src import config as app_config
 from src import database as db
 from src import web_app
-from src.face_detector import assess_frame_quality, normalize_lighting_clahe
+from src.face_detector import (
+    align_face_crop,
+    assess_frame_quality,
+    assess_recognition_quality,
+    normalize_lighting_clahe,
+)
 from src.face_embedder import EmbeddingCache, l2_normalize
 from src.liveness import LivenessVerifier, extract_ears_from_landmarks
 from src.spoof_detector import MobileScreenSpoofDetector
@@ -87,7 +93,7 @@ class IsolatedTrueMarkTestCase(unittest.TestCase):
         db.DEFAULT_EXPORT_CSV = test_att_dir / "truemark_attendance.csv"
 
         web_app._embedding_cache.invalidate()
-        web_app._liveness.clear_session()
+        web_app._clear_runtime_trackers()
         db.init_db()
         self.client = web_app.app.test_client()
 
@@ -97,7 +103,7 @@ class IsolatedTrueMarkTestCase(unittest.TestCase):
         app_config.ATTENDANCE_DIR = self._orig_cfg_att_dir
         db.DEFAULT_EXPORT_CSV = self._orig_def_csv
         web_app._embedding_cache.invalidate()
-        web_app._liveness.clear_session()
+        web_app._clear_runtime_trackers()
         self._tmp.cleanup()
 
 
@@ -163,6 +169,8 @@ class TestDatabaseMigrationsCutoffAndOverrides(IsolatedTrueMarkTestCase):
         self.assertIn("updated_at", att_cols)
         self.assertIn("idx_attendance_unique_day", indexes)
         self.assertIn("idx_attendance_date", indexes)
+        self.assertIn("idx_attendance_date_person", indexes)
+        self.assertIn("idx_embeddings_person_id", indexes)
         self.assertIn("idx_people_roll_no", indexes)
         self.assertIn("idx_people_branch", indexes)
 
@@ -171,9 +179,17 @@ class TestDatabaseMigrationsCutoffAndOverrides(IsolatedTrueMarkTestCase):
         self.assertEqual(rows[0], ("2026-11-28T09:15:00", "2026-11-28"))
         verify.close()
 
+        conn_chk = db.get_connection()
+        try:
+            self.assertEqual(conn_chk.execute("PRAGMA journal_mode;").fetchone()[0].lower(), "wal")
+            self.assertEqual(conn_chk.execute("PRAGMA busy_timeout;").fetchone()[0], 15000)
+        finally:
+            conn_chk.close()
+
         settings = db.get_settings()
         self.assertEqual(settings["work_start_time"], "09:30")
         self.assertEqual(settings["late_grace_minutes"], 0)
+        self.assertEqual(settings["recognition_threshold"], 0.58)
 
     def test_exact_930_cutoff_and_concurrent_unique_lock(self):
         defaults = db.get_settings()
@@ -473,55 +489,61 @@ class TestSearchReimagePrivacyAndRoutes(IsolatedTrueMarkTestCase):
 
         fake_det = FakeDetector()
         fake_pose = FakePose()
-        q_mod = l2_normalize(emb_surya * 0.45 + np.eye(1, 512, 9, dtype=np.float32).ravel() * 0.893)
-        self.client.put("/api/settings", json={"liveness_required": True})
+        self.client.put("/api/settings", json={"liveness_required": True, "spoof_shield_enabled": False})
 
         with (
             patch.object(web_app, "_get_detector", return_value=fake_det),
             patch.object(web_app, "_get_pose_estimator", return_value=fake_pose),
         ):
-            with patch.object(web_app, "get_embedding", return_value=q_mod):
-                r_scan = self.client.post(
+            # Pending active liveness must NOT call ArcFace and must leak ZERO identity
+            with patch.object(web_app, "get_embedding", return_value=emb_surya) as embed_spy:
+                r_pending = self.client.post(
                     "/api/recognize/frame",
                     json={"image": snap_url, "session_id": "priv-1"},
                 ).get_json()
-                raw_scan = json.dumps(r_scan)
-                self.assertEqual(r_scan["faces"][0]["state"], "scanning")
-                self.assertEqual(r_scan["faces"][0]["display_label"], "Scanning...")
-                self.assertNotIn("Surya Secret", raw_scan)
-                self.assertNotIn("22CSD77", raw_scan)
-                self.assertNotIn("CSD", raw_scan)
-
-                fake_pose.yaw = 0.7
-                r_blink = self.client.post(
-                    "/api/recognize/frame",
-                    json={"image": snap_url, "session_id": "priv-1"},
-                ).get_json()
-                raw_blink = json.dumps(r_blink)
-                self.assertEqual(r_blink["faces"][0]["state"], "blink_required")
+                raw_pending = json.dumps(r_pending)
+                self.assertEqual(r_pending["faces"][0]["state"], "blink_required")
                 self.assertIn(
-                    r_blink["faces"][0]["display_label"],
+                    r_pending["faces"][0]["display_label"],
                     ("Verifying... Blink to confirm", "Verifying... Turn head slightly"),
                 )
-                self.assertNotIn("Surya Secret", raw_blink)
-                self.assertNotIn("22CSD77", raw_blink)
-                self.assertNotIn("CSD", raw_blink)
+                embed_spy.assert_not_called()
+                self.assertNotIn("Surya Secret", raw_pending)
+                self.assertNotIn("22CSD77", raw_pending)
+                self.assertNotIn("CSD", raw_pending)
 
-            with patch.object(web_app, "get_embedding", return_value=emb_unknown):
-                r_unk = self.client.post(
-                    "/api/recognize/frame",
-                    json={"image": snap_url, "session_id": "priv-unk"},
-                ).get_json()
-                self.assertEqual(r_unk["faces"][0]["state"], "unknown")
-                self.assertEqual(r_unk["faces"][0]["display_label"], "Unrecognized")
-
-            with patch.object(web_app, "get_embedding", return_value=emb_surya):
-                if r_blink["faces"][0].get("challenge") == "turn":
-                    fake_pose.yaw = 14.0
+                # Satisfy randomized active liveness challenge first
+                if r_pending["faces"][0].get("challenge") == "turn":
+                    fake_pose.yaw = 13.0
                 else:
                     fake_pose.ear = 0.17
                     self.client.post("/api/recognize/frame", json={"image": snap_url, "session_id": "priv-1"})
                     fake_pose.ear = 0.29
+
+                # Post-liveness consensus frames 1 & 2 stay neutral ("Scanning...") with ZERO leak
+                r_vote1 = self.client.post(
+                    "/api/recognize/frame",
+                    json={"image": snap_url, "session_id": "priv-1"},
+                ).get_json()
+                raw_v1 = json.dumps(r_vote1)
+                self.assertEqual(r_vote1["faces"][0]["state"], "scanning")
+                self.assertEqual(r_vote1["faces"][0]["display_label"], "Scanning...")
+                self.assertFalse(r_vote1["logged"])
+                self.assertNotIn("Surya Secret", raw_v1)
+                self.assertNotIn("22CSD77", raw_v1)
+
+                fake_pose.yaw += 0.4
+                r_vote2 = self.client.post(
+                    "/api/recognize/frame",
+                    json={"image": snap_url, "session_id": "priv-1"},
+                ).get_json()
+                raw_v2 = json.dumps(r_vote2)
+                self.assertEqual(r_vote2["faces"][0]["state"], "scanning")
+                self.assertFalse(r_vote2["logged"])
+                self.assertNotIn("Surya Secret", raw_v2)
+
+                # 3rd consecutive consensus frame confirms identity & logs attendance
+                fake_pose.yaw += 0.4
                 r_verified = self.client.post(
                     "/api/recognize/frame",
                     json={"image": snap_url, "session_id": "priv-1"},
@@ -532,6 +554,30 @@ class TestSearchReimagePrivacyAndRoutes(IsolatedTrueMarkTestCase):
                 self.assertEqual(r_verified["faces"][0]["person"]["name"], "Surya Secret")
                 self.assertEqual(r_verified["faces"][0]["person"]["roll_no"], "22CSD77")
                 self.assertEqual(r_verified["faces"][0]["person"]["branch"], "CSD")
+                calls_before_cooldown = embed_spy.call_count
+
+                # Subsequent frame inside cooldown skips ArcFace completely
+                fake_pose.yaw += 0.3
+                r_cool = self.client.post(
+                    "/api/recognize/frame",
+                    json={"image": snap_url, "session_id": "priv-1"},
+                ).get_json()
+                self.assertEqual(r_cool["faces"][0]["state"], "already_marked")
+                self.assertFalse(r_cool["logged"])
+                self.assertEqual(embed_spy.call_count, calls_before_cooldown)
+
+            # In Fast Kiosk Mode, unrecognized embeddings return unknown without leaking roster data
+            self.client.put("/api/settings", json={"liveness_required": False})
+            with patch.object(web_app, "get_embedding", return_value=emb_unknown):
+                r_unk = self.client.post(
+                    "/api/recognize/frame",
+                    json={"image": snap_url, "session_id": "priv-unk"},
+                ).get_json()
+                raw_unk = json.dumps(r_unk)
+                self.assertEqual(r_unk["faces"][0]["state"], "unknown")
+                self.assertEqual(r_unk["faces"][0]["display_label"], "Unrecognized")
+                self.assertNotIn("Surya Secret", raw_unk)
+                self.assertNotIn("Other Secret", raw_unk)
 
     def test_pages_static_assets_branch_filters_and_trends(self):
         for route in ("/", "/enroll", "/recognize"):
@@ -749,7 +795,7 @@ class TestMobileScreenAntiSpoofing(IsolatedTrueMarkTestCase):
         with (
             patch.object(web_app, "_get_detector", return_value=SpoofFakeDetector()),
             patch.object(web_app, "_get_pose_estimator", return_value=SpoofFakePose()),
-            patch.object(web_app, "get_embedding", return_value=emb_victim),
+            patch.object(web_app, "get_embedding", return_value=emb_victim) as embed_spy,
             patch.object(db, "process_attendance_scan", wraps=db.process_attendance_scan) as scan_spy,
         ):
             r1 = self.client.post(
@@ -777,6 +823,7 @@ class TestMobileScreenAntiSpoofing(IsolatedTrueMarkTestCase):
                 json={"image": spoof_url, "session_id": "atk-1"},
             ).get_json()
             self.assertEqual(r3["faces"][0]["state"], "spoof_blocked")
+            embed_spy.assert_not_called()
             scan_spy.assert_not_called()
 
         today = datetime.now().date().isoformat()
@@ -973,6 +1020,360 @@ class TestExportFormatsAndBackfill(IsolatedTrueMarkTestCase):
         rows = verify.execute("SELECT id, name FROM people").fetchall()
         verify.close()
         self.assertEqual(rows, [(1, "Preserved Student")])
+
+
+class TestReliableRecognitionAndScalability(IsolatedTrueMarkTestCase):
+    def _mock_frame_and_detectors(self):
+        frame = np.full((480, 640, 3), 130, dtype=np.uint8)
+        crop = _make_textured_face(180, brightness=135)
+        frame[100:280, 80:260] = crop
+        snap_url = _make_jpeg_data_url(frame)
+
+        class FakeDetector:
+            def detect_all(self, img, margin=0.25, max_faces=5):
+                return [
+                    {
+                        "crop": crop,
+                        "bbox": (80, 100, 260, 280),
+                        "raw_bbox": (100, 120, 240, 260),
+                        "score": 0.99,
+                    }
+                ]
+
+        class FakePose:
+            def __init__(self):
+                self.pose = (0.0, 0.0, 0.0)
+
+            def analyze_all(self, img):
+                return [
+                    {
+                        "pose": self.pose,
+                        "yaw": self.pose[0],
+                        "pitch": self.pose[1],
+                        "roll": self.pose[2],
+                        "ear": 0.30,
+                        "left_ear": 0.30,
+                        "right_ear": 0.30,
+                        "center": (170.0, 190.0),
+                        "bbox": (100, 120, 240, 260),
+                    }
+                ]
+
+        return snap_url, FakeDetector(), FakePose()
+
+    def test_single_noisy_or_wrong_person_frame_cannot_mark_attendance(self):
+        emb_a = l2_normalize(np.eye(1, 512, 0, dtype=np.float32).ravel())
+        emb_b = l2_normalize(np.eye(1, 512, 1, dtype=np.float32).ravel())
+
+        pid_a = db.add_person("Student Alpha", roll_no="22CSD10", branch="CSD")
+        db.add_embedding(pid_a, emb_a, "straight")
+        pid_b = db.add_person("Student Beta", roll_no="22CSE20", branch="CSE")
+        db.add_embedding(pid_b, emb_b, "straight")
+
+        self.client.put(
+            "/api/settings",
+            json={"liveness_required": False, "spoof_shield_enabled": False},
+        )
+        snap_url, fake_det, fake_pose = self._mock_frame_and_detectors()
+
+        with (
+            patch.object(web_app, "_get_detector", return_value=fake_det),
+            patch.object(web_app, "_get_pose_estimator", return_value=fake_pose),
+            patch.object(
+                web_app,
+                "get_embedding",
+                side_effect=[emb_b, emb_a, emb_a, emb_a],
+            ),
+        ):
+            # Frame 1: single stray wrong-person match (emb_b) MUST NOT mark Student Beta
+            r1 = self.client.post(
+                "/api/recognize/frame",
+                json={"image": snap_url, "session_id": "cons-1"},
+            ).get_json()
+            self.assertFalse(r1["logged"])
+            self.assertFalse(r1["matched"])
+            self.assertEqual(r1["faces"][0]["state"], "scanning")
+            self.assertNotIn("Student Beta", json.dumps(r1))
+
+            # Frame 2: identity changes to emb_a -> clears emb_b vote buffer, starts at 1/3
+            r2 = self.client.post(
+                "/api/recognize/frame",
+                json={"image": snap_url, "session_id": "cons-1"},
+            ).get_json()
+            self.assertFalse(r2["logged"])
+            self.assertEqual(r2["faces"][0]["state"], "scanning")
+            self.assertNotIn("Student Alpha", json.dumps(r2))
+
+            # Frame 3: 2/3 consensus still scanning
+            r3 = self.client.post(
+                "/api/recognize/frame",
+                json={"image": snap_url, "session_id": "cons-1"},
+            ).get_json()
+            self.assertFalse(r3["logged"])
+            self.assertEqual(r3["faces"][0]["state"], "scanning")
+
+            # Frame 4: 3/3 consecutive frames agree on Student Alpha -> confirmed & logged
+            r4 = self.client.post(
+                "/api/recognize/frame",
+                json={"image": snap_url, "session_id": "cons-1"},
+            ).get_json()
+            self.assertTrue(r4["matched"])
+            self.assertTrue(r4["logged"])
+            self.assertEqual(r4["faces"][0]["state"], "marked")
+            self.assertEqual(r4["faces"][0]["person"]["id"], pid_a)
+            self.assertEqual(r4["faces"][0]["person"]["name"], "Student Alpha")
+
+        today = datetime.now().date().isoformat()
+        att_rows = db.get_attendance_for_date(today)
+        self.assertEqual([r["person_id"] for r in att_rows], [pid_a])
+
+    def test_ambiguous_runner_up_margin_and_centroid_mismatch_rejected(self):
+        cache = EmbeddingCache()
+        e0 = np.eye(1, 512, 0, dtype=np.float32).ravel()
+        e1 = np.eye(1, 512, 1, dtype=np.float32).ravel()
+        e2 = np.eye(1, 512, 2, dtype=np.float32).ravel()
+
+        # Two similar student templates separated by small cosine angle
+        emb_a = l2_normalize(e0 * 0.90 + e1 * 0.4358899)
+        emb_b = l2_normalize(e0 * 0.85 + e2 * 0.5267827)
+        # Query almost equidistant (gap ~ 0.05 < 0.09 runner-up margin)
+        q_ambig = l2_normalize(e0)
+
+        cache.build_from_records(
+            [
+                (1, "Twin A", "22CSD01", "CSD", emb_a),
+                (2, "Twin B", "22CSD02", "CSD", emb_b),
+            ],
+            epoch=1,
+        )
+        res = cache.match(q_ambig, threshold=0.58)
+        self.assertFalse(res["matched"])
+        self.assertTrue(res["uncertain"])
+        self.assertLess(res["margin"], res["margin_needed"])
+
+        # Outlier single pose close to query while centroid is far (> threshold) must be rejected
+        pose_outlier = l2_normalize(e0 * 0.80 + e1 * 0.60)  # cos_dist to e0 = 0.20
+        pose_far_1 = l2_normalize(e2)  # cos_dist to e0 = 1.00
+        pose_far_2 = l2_normalize(np.eye(1, 512, 3, dtype=np.float32).ravel())
+        pose_far_3 = l2_normalize(np.eye(1, 512, 4, dtype=np.float32).ravel())
+        cache.build_from_records(
+            [
+                (1, "Outlier Person", "22CSD09", "CSD", pose_outlier),
+                (1, "Outlier Person", "22CSD09", "CSD", pose_far_1),
+                (1, "Outlier Person", "22CSD09", "CSD", pose_far_2),
+                (1, "Outlier Person", "22CSD09", "CSD", pose_far_3),
+            ],
+            epoch=2,
+        )
+        res_outlier = cache.match(e0, threshold=0.58)
+        self.assertFalse(res_outlier["matched"])
+        self.assertLessEqual(res_outlier["pose_distance"], 0.21)
+        self.assertGreater(res_outlier["centroid_distance"], 0.58)
+
+        # End-to-end API also refuses to mark attendance across 5 ambiguous frames
+        pid_a = db.add_person("Close One", roll_no="22CSD31", branch="CSD")
+        db.add_embedding(pid_a, emb_a, "straight")
+        pid_b = db.add_person("Close Two", roll_no="22CSD32", branch="CSD")
+        db.add_embedding(pid_b, emb_b, "straight")
+
+        self.client.put(
+            "/api/settings",
+            json={"liveness_required": False, "spoof_shield_enabled": False},
+        )
+        snap_url, fake_det, fake_pose = self._mock_frame_and_detectors()
+        with (
+            patch.object(web_app, "_get_detector", return_value=fake_det),
+            patch.object(web_app, "_get_pose_estimator", return_value=fake_pose),
+            patch.object(web_app, "get_embedding", return_value=q_ambig),
+        ):
+            for _ in range(5):
+                resp = self.client.post(
+                    "/api/recognize/frame",
+                    json={"image": snap_url, "session_id": "ambig-1"},
+                ).get_json()
+                self.assertFalse(resp["logged"])
+                self.assertFalse(resp["matched"])
+                self.assertEqual(resp["faces"][0]["state"], "scanning")
+                self.assertEqual(resp["faces"][0]["display_label"], "Hold steady — verifying")
+
+        today = datetime.now().date().isoformat()
+        self.assertEqual(db.get_attendance_for_date(today), [])
+
+    def test_pre_recognition_quality_gate_rejects_poor_frames_without_arcface(self):
+        frame = np.full((480, 640, 3), 130, dtype=np.uint8)
+        sharp_crop = _make_textured_face(180, brightness=135)
+        blurry_crop = cv2.GaussianBlur(sharp_crop, (21, 21), 8.0)
+        dark_crop = np.full((180, 180, 3), 12, dtype=np.uint8)
+
+        # Direct unit checks on quality gate
+        self.assertEqual(
+            assess_recognition_quality(frame, sharp_crop, raw_bbox=(10, 10, 58, 58))["reason"],
+            "too_small",
+        )
+        self.assertEqual(
+            assess_recognition_quality(
+                frame, sharp_crop, raw_bbox=(100, 120, 240, 260), pose=(35.0, 0.0, 0.0)
+            )["reason"],
+            "pose_extreme",
+        )
+        self.assertEqual(
+            assess_recognition_quality(frame, blurry_crop)["reason"],
+            "blurry",
+        )
+        self.assertEqual(
+            assess_recognition_quality(frame, dark_crop)["reason"],
+            "too_dark",
+        )
+
+        # API route skips ArcFace and emits neutral guidance on blurry frame
+        pid = db.add_person("Quality Student", roll_no="22CSD41", branch="CSD")
+        db.add_embedding(pid, np.eye(1, 512, 0, dtype=np.float32).ravel(), "straight")
+        self.client.put(
+            "/api/settings",
+            json={"liveness_required": False, "spoof_shield_enabled": False},
+        )
+        snap_url = _make_jpeg_data_url(frame)
+
+        class BlurryDetector:
+            def detect_all(self, img, margin=0.25, max_faces=5):
+                return [
+                    {
+                        "crop": blurry_crop,
+                        "bbox": (80, 100, 260, 280),
+                        "raw_bbox": (80, 100, 260, 280),
+                        "score": 0.99,
+                    }
+                ]
+
+        class FrontPose:
+            def analyze_all(self, img):
+                return [
+                    {
+                        "pose": (1.0, 0.0, 0.0),
+                        "yaw": 1.0,
+                        "pitch": 0.0,
+                        "roll": 0.0,
+                        "ear": 0.30,
+                        "left_ear": 0.30,
+                        "right_ear": 0.30,
+                        "center": (170.0, 190.0),
+                        "bbox": (80, 100, 260, 280),
+                    }
+                ]
+
+        # Make frame region inside raw_bbox blurry so frame slice matches blurry_crop
+        frame[100:280, 80:260] = blurry_crop
+        snap_url = _make_jpeg_data_url(frame)
+
+        with (
+            patch.object(web_app, "_get_detector", return_value=BlurryDetector()),
+            patch.object(web_app, "_get_pose_estimator", return_value=FrontPose()),
+            patch.object(web_app, "get_embedding") as embed_spy,
+        ):
+            r_blur = self.client.post(
+                "/api/recognize/frame",
+                json={"image": snap_url, "session_id": "qual-1"},
+            ).get_json()
+            embed_spy.assert_not_called()
+            self.assertEqual(r_blur["faces"][0]["state"], "scanning")
+            self.assertEqual(r_blur["faces"][0]["display_label"], "Hold still")
+            self.assertFalse(r_blur["faces"][0]["quality_ok"])
+            self.assertEqual(r_blur["faces"][0]["quality_reason"], "blurry")
+
+    def test_eye_level_affine_alignment_invariance(self):
+        w, h = 400, 400
+        upright = np.full((h, w, 3), 180, dtype=np.uint8)
+        cv2.ellipse(upright, (200, 200), (70, 95), 0, 0, 360, (140, 170, 210), -1)
+        cv2.circle(upright, (165, 180), 10, (25, 25, 25), -1)
+        cv2.circle(upright, (235, 180), 10, (25, 25, 25), -1)
+        cv2.rectangle(upright, (175, 245), (225, 255), (80, 70, 120), -1)
+
+        lms_up = [(0.5, 0.5)] * 478
+        for idx in app_config.LEFT_EYE_LANDMARKS:
+            lms_up[idx] = (165.0 / w, 180.0 / h)
+        for idx in app_config.RIGHT_EYE_LANDMARKS:
+            lms_up[idx] = (235.0 / w, 180.0 / h)
+
+        # Rotate and scale the image by 18 degrees around center
+        rot_mat = cv2.getRotationMatrix2D((200.0, 200.0), 18.0, 0.85)
+        rotated = cv2.warpAffine(upright, rot_mat, (w, h), borderValue=(180, 180, 180))
+        eyes_rot = np.array([[165.0, 180.0, 1.0], [235.0, 180.0, 1.0]]) @ rot_mat.T
+        lms_rot = [(0.5, 0.5)] * 478
+        for idx in app_config.LEFT_EYE_LANDMARKS:
+            lms_rot[idx] = (float(eyes_rot[0, 0]) / w, float(eyes_rot[0, 1]) / h)
+        for idx in app_config.RIGHT_EYE_LANDMARKS:
+            lms_rot[idx] = (float(eyes_rot[1, 0]) / w, float(eyes_rot[1, 1]) / h)
+
+        crop_up = align_face_crop(upright, landmarks=lms_up, output_size=112)
+        crop_rot = align_face_crop(rotated, landmarks=lms_rot, output_size=112)
+        self.assertEqual(crop_up.shape, (112, 112, 3))
+        self.assertEqual(crop_rot.shape, (112, 112, 3))
+        # Eye centers align onto canonical horizontal level -> crops closely match
+        mae = float(np.mean(np.abs(crop_up.astype(np.float32) - crop_rot.astype(np.float32))))
+        self.assertLess(mae, 6.0)
+
+    def test_bounded_ttl_eviction_liveness_and_spoof_trackers(self):
+        lv = LivenessVerifier(track_timeout=4.0, session_ttl=10.0, max_sessions=8, max_tracks_per_session=4)
+        for s_idx in range(20):
+            tid = lv.match_or_create_track(f"sess-{s_idx}", (50, 50, 180, 180), 800.0, now=float(s_idx))
+            lv.update(f"sess-{s_idx}", tid, ear=0.30, yaw=0.0, pitch=0.0, now=float(s_idx))
+        self.assertLessEqual(len(lv._sessions), 8)
+        lv.prune(now=100.0)
+        self.assertEqual(len(lv._sessions), 0)
+
+        sd = MobileScreenSpoofDetector(track_timeout=6.0, max_tracks=5)
+        frame = np.full((240, 320, 3), 120, dtype=np.uint8)
+        for idx in range(12):
+            sd.evaluate(frame, bbox=(40, 40, 160, 160), session_id="s", track_id=idx, now=float(idx))
+        self.assertLessEqual(len(sd._tracks), 5)
+        sd.prune(now=100.0)
+        self.assertEqual(len(sd._tracks), 0)
+
+    def test_large_dataset_vectorized_matching_under_15ms(self):
+        num_students = 2200
+        poses_per_student = 5
+        dim = 512
+        rng = np.random.default_rng(2026)
+
+        base_vecs = rng.standard_normal((num_students, dim), dtype=np.float32)
+        base_vecs /= np.linalg.norm(base_vecs, axis=1, keepdims=True)
+
+        records = []
+        for idx in range(num_students):
+            pid = idx + 1
+            base = base_vecs[idx]
+            for p_idx in range(poses_per_student):
+                jitter = rng.normal(0.0, 0.04, size=dim).astype(np.float32)
+                vec = l2_normalize(base + jitter)
+                records.append((pid, f"Student {pid}", f"22CS{pid:04d}", "CSE", vec))
+
+        cache = EmbeddingCache()
+        cache.build_from_records(records, epoch=1)
+        self.assertEqual(cache._matrix.shape, (num_students * poses_per_student, dim))
+        self.assertEqual(cache._centroid_matrix.shape, (num_students, dim))
+        self.assertEqual(cache._matrix.dtype, np.float32)
+
+        # Warm up BLAS cache once before timing
+        target_idx = 1337
+        query = l2_normalize(base_vecs[target_idx] + rng.normal(0.0, 0.03, size=dim).astype(np.float32))
+        warm_res = cache.match(query, threshold=0.58)
+        self.assertTrue(warm_res["matched"])
+        self.assertEqual(warm_res["person_id"], target_idx + 1)
+
+        latencies_ms = []
+        for q_idx in (0, 250, 777, 1337, 1999, 2199):
+            q_vec = l2_normalize(base_vecs[q_idx] + rng.normal(0.0, 0.03, size=dim).astype(np.float32))
+            t0 = time.perf_counter()
+            res = cache.match(q_vec, threshold=0.58)
+            elapsed_ms = (time.perf_counter() - t0) * 1000.0
+            latencies_ms.append(elapsed_ms)
+            self.assertTrue(res["matched"])
+            self.assertEqual(res["person_id"], q_idx + 1)
+
+        mean_ms = float(np.mean(latencies_ms))
+        max_ms = float(np.max(latencies_ms))
+        self.assertLess(mean_ms, 15.0)
+        self.assertLess(max_ms, 15.0)
 
 
 if __name__ == "__main__":

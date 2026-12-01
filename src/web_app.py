@@ -48,6 +48,7 @@ from .config import (
     DEFAULT_PORT,
     MARGIN_RATIO,
     MAX_FACES_PER_FRAME,
+    MIN_RUNNER_UP_MARGIN,
     RECOGNITION_CONFIRM_COUNT,
     STATIC_DIR,
     TEMPLATES_DIR,
@@ -57,12 +58,14 @@ from .config import (
 from .face_detector import (
     FaceDetector,
     HeadPoseEstimator,
+    align_face_crop,
     assess_frame_quality,
+    assess_recognition_quality,
     match_landmarks_to_bbox,
 )
-from .face_embedder import EmbeddingCache, get_embedding, warmup_embedder
+from .face_embedder import EmbeddingCache, get_embedding
 from .liveness import LivenessVerifier
-from .model_loader import download_models, models_ready
+from .model_loader import download_models, models_ready, warm_up_arcface
 from .spoof_detector import MobileScreenSpoofDetector
 
 app = Flask(
@@ -169,7 +172,7 @@ def _run_warmup() -> None:
         _get_detector()
         _get_pose_estimator()
         _stored_cache()
-        warmup_embedder()
+        warm_up_arcface()
         with _engine_lock:
             _engine_state["arcface"] = True
             _engine_state["ready"] = True
@@ -462,7 +465,7 @@ def api_roster_edit(person_id: int):
 
 
 def _analyze_enroll_frame(frame: np.ndarray) -> tuple[Optional[np.ndarray], Optional[dict]]:
-    """Detect primary face, estimate head pose, and collect non-blocking quality stats."""
+    """Detect primary face, estimate head pose, align eyes, and collect quality telemetry."""
     with _detector_lock:
         faces = _get_detector().detect_all(frame, max_faces=1)
         if not faces:
@@ -472,13 +475,20 @@ def _analyze_enroll_frame(frame: np.ndarray) -> tuple[Optional[np.ndarray], Opti
 
     lm = match_landmarks_to_bbox(face["bbox"], landmarked)
     pose = lm["pose"] if lm else None
+    landmarks = lm.get("landmarks") if lm else None
     quality = assess_frame_quality(
         frame,
         face["crop"],
         raw_bbox=face["raw_bbox"],
         pose=pose,
     )
-    return face["crop"], quality
+    aligned_crop = align_face_crop(
+        frame,
+        landmarks=landmarks,
+        raw_bbox=face["raw_bbox"],
+        fallback_crop=face["crop"],
+    )
+    return aligned_crop, quality
 
 
 @app.route("/api/enroll/quality", methods=["POST"])
@@ -625,7 +635,7 @@ def api_enroll_capture():
     _invalidate_embeddings_cache()
     _clear_runtime_trackers()
 
-    embedding_count = len([e for e in db.get_all_embeddings() if e[0] == person_id])
+    embedding_count = db.count_person_embeddings(person_id)
     return jsonify(
         {
             "ok": True,
@@ -684,6 +694,7 @@ def _build_unverified_face(
     display_label: str,
     live,
     spoof: Optional[dict] = None,
+    quality: Optional[dict] = None,
 ) -> dict:
     """
     Build a strictly neutral pre-verification face payload with ZERO identity
@@ -691,7 +702,7 @@ def _build_unverified_face(
     """
     sp = spoof or {}
     is_spoof = state == "spoof_blocked" or bool(sp.get("is_spoof", False))
-    return {
+    payload = {
         "track_id": track_id,
         "bbox": bbox,
         "state": state,
@@ -709,6 +720,11 @@ def _build_unverified_face(
         "spoof_triggers": list(sp.get("triggers", [])),
         "spoof_signals": dict(sp.get("signals", {})),
     }
+    if quality is not None:
+        payload["quality_ok"] = bool(quality.get("passed", True))
+        if quality.get("reason"):
+            payload["quality_reason"] = quality["reason"]
+    return payload
 
 
 def _build_verified_face(
@@ -901,11 +917,19 @@ def api_recognize_frame():
 
         needs_liveness_gate = liveness_required or bool(spoof_res["borderline"])
 
-        # Skip redundant ArcFace inference for a recently verified track (2.5s cooldown)
+        # Skip redundant ArcFace inference for a recently verified track still in cooldown
         recent = _liveness.get_recent_verification(session_id, track_id, bbox)
-        if (
+        cooldown_blocks_checkout = (
             recent is not None
-            and not checkout_enabled
+            and (
+                not checkout_enabled
+                or recent["scan"].get("state") == "checked_out"
+                or recent["scan"].get("action") == "already_checked_out"
+                or recent["scan"].get("cooldown_remaining", 0) > VERIFIED_REEMBED_COOLDOWN_SECONDS
+            )
+        )
+        if (
+            cooldown_blocks_checkout
             and not spoof_res["is_spoof"]
             and not (needs_liveness_gate and not live.liveness_verified)
         ):
@@ -932,45 +956,7 @@ def api_recognize_frame():
             )
             continue
 
-        embedding = get_embedding(crop)
-        match = _embedding_cache.match(
-            embedding,
-            threshold=threshold,
-            margin_ratio=MARGIN_RATIO,
-        )
-
-        if not match.get("matched"):
-            _liveness.push_candidate(session_id, track_id, None)
-            faces_out.append(
-                _build_unverified_face(
-                    track_id=track_id,
-                    bbox=bbox_list,
-                    state="unknown",
-                    display_label="Unrecognized",
-                    live=live,
-                    spoof=spoof_res,
-                )
-            )
-            continue
-
-        person_id = match["person_id"]
-        confirm_count = _liveness.push_candidate(session_id, track_id, person_id)
-        confirm_needed = 1 if match.get("fast_track") else RECOGNITION_CONFIRM_COUNT
-        confirmed = confirm_count >= confirm_needed
-
-        if not confirmed:
-            faces_out.append(
-                _build_unverified_face(
-                    track_id=track_id,
-                    bbox=bbox_list,
-                    state="scanning",
-                    display_label="Scanning...",
-                    live=live,
-                    spoof=spoof_res,
-                )
-            )
-            continue
-
+        # Never run ArcFace while active liveness challenge is still pending
         if needs_liveness_gate and not live.liveness_verified:
             faces_out.append(
                 _build_unverified_face(
@@ -980,6 +966,85 @@ def api_recognize_frame():
                     display_label=live.challenge_prompt,
                     live=live,
                     spoof=spoof_res,
+                )
+            )
+            continue
+
+        # Pre-recognition quality gate: reject tiny/blurry/badly-lit/extreme-pose frames
+        rq = assess_recognition_quality(
+            frame,
+            crop,
+            raw_bbox=raw_bbox,
+            pose=lm["pose"] if lm else None,
+        )
+        if not rq["passed"]:
+            faces_out.append(
+                _build_unverified_face(
+                    track_id=track_id,
+                    bbox=bbox_list,
+                    state="scanning",
+                    display_label=rq["guidance"],
+                    live=live,
+                    spoof=spoof_res,
+                    quality=rq,
+                )
+            )
+            continue
+
+        aligned_crop = align_face_crop(
+            frame,
+            landmarks=landmarks,
+            raw_bbox=raw_bbox,
+            fallback_crop=crop,
+        )
+        embedding = get_embedding(aligned_crop)
+        match = _embedding_cache.match(
+            embedding,
+            threshold=threshold,
+            margin_ratio=MARGIN_RATIO,
+            min_margin_abs=MIN_RUNNER_UP_MARGIN,
+        )
+
+        if not match.get("matched"):
+            _liveness.push_candidate(session_id, track_id, None)
+            if match.get("uncertain"):
+                faces_out.append(
+                    _build_unverified_face(
+                        track_id=track_id,
+                        bbox=bbox_list,
+                        state="scanning",
+                        display_label="Hold steady — verifying",
+                        live=live,
+                        spoof=spoof_res,
+                        quality=rq,
+                    )
+                )
+            else:
+                faces_out.append(
+                    _build_unverified_face(
+                        track_id=track_id,
+                        bbox=bbox_list,
+                        state="unknown",
+                        display_label="Unrecognized",
+                        live=live,
+                        spoof=spoof_res,
+                        quality=rq,
+                    )
+                )
+            continue
+
+        person_id = match["person_id"]
+        confirm_count = _liveness.push_candidate(session_id, track_id, person_id)
+        if confirm_count < RECOGNITION_CONFIRM_COUNT:
+            faces_out.append(
+                _build_unverified_face(
+                    track_id=track_id,
+                    bbox=bbox_list,
+                    state="scanning",
+                    display_label="Scanning...",
+                    live=live,
+                    spoof=spoof_res,
+                    quality=rq,
                 )
             )
             continue

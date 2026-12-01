@@ -16,8 +16,14 @@ import cv2
 from . import database as db
 from .camera import CameraUnavailableError, open_camera
 from .config import APP_NAME, HOLD_FRAMES_REQUIRED, VALID_BRANCHES
-from .face_detector import FaceDetector, HeadPoseEstimator, assess_frame_quality
-from .face_embedder import get_embedding
+from .face_detector import (
+    FaceDetector,
+    HeadPoseEstimator,
+    align_face_crop,
+    assess_frame_quality,
+    match_landmarks_to_bbox,
+)
+from .face_embedder import get_embedding, warmup_embedder
 from .model_loader import download_models, models_ready
 
 POSE_SEQUENCE = [
@@ -69,6 +75,7 @@ def enroll_webcam(
 
     detector = FaceDetector()
     pose_estimator = HeadPoseEstimator()
+    warmup_embedder()
 
     print(
         f"[{APP_NAME}] Enrolling '{name}'"
@@ -123,11 +130,20 @@ def enroll_webcam(
                 faces = detector.detect_all(frame, max_faces=1)
                 if faces:
                     face = faces[0]
+                    landmarked = pose_estimator.analyze_all(frame)
+                    lm = match_landmarks_to_bbox(face["bbox"], landmarked)
+                    landmarks = lm.get("landmarks") if lm else None
                     quality = assess_frame_quality(
                         frame, face["crop"], raw_bbox=face["raw_bbox"], pose=pose
                     )
                     if quality["passed"]:
-                        embedding = get_embedding(face["crop"])
+                        aligned_crop = align_face_crop(
+                            frame,
+                            landmarks=landmarks,
+                            raw_bbox=face["raw_bbox"],
+                            fallback_crop=face["crop"],
+                        )
+                        embedding = get_embedding(aligned_crop)
                         db.add_embedding(person_id, embedding, pose_label=pose_label)
                         captured += 1
                         warn_txt = f" [note: {quality['warnings'][0]}]" if quality["warnings"] else ""
@@ -200,17 +216,23 @@ def enroll_image(
         return False
 
     detector = FaceDetector()
+    pose_estimator = HeadPoseEstimator(num_faces=1)
     try:
         faces = detector.detect_all(frame, max_faces=1)
+        landmarked = pose_estimator.analyze_all(frame) if faces else []
     finally:
         detector.close()
+        pose_estimator.close()
 
     if not faces:
         print(f"Error: No face detected in {image_path}")
         return False
 
     face = faces[0]
-    quality = assess_frame_quality(frame, face["crop"], raw_bbox=face["raw_bbox"])
+    lm = match_landmarks_to_bbox(face["bbox"], landmarked)
+    pose = lm["pose"] if lm else None
+    landmarks = lm.get("landmarks") if lm else None
+    quality = assess_frame_quality(frame, face["crop"], raw_bbox=face["raw_bbox"], pose=pose)
     if quality["warnings"]:
         print(f"[{APP_NAME}] Quality note for {image_path.name}: {'; '.join(quality['warnings'])}")
 
@@ -220,7 +242,13 @@ def enroll_image(
         print(f"Error: {exc}")
         return False
 
-    embedding = get_embedding(face["crop"])
+    aligned_crop = align_face_crop(
+        frame,
+        landmarks=landmarks,
+        raw_bbox=face["raw_bbox"],
+        fallback_crop=face["crop"],
+    )
+    embedding = get_embedding(aligned_crop)
     db.add_embedding(person_id, embedding, pose_label=pose_label)
     print(f"[{APP_NAME}] Enrolled '{name}' from {image_path.name} (pose='{pose_label}').")
     return True

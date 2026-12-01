@@ -47,5 +47,19 @@ def download_models(quiet: bool = False) -> Path:
     return MODELS_DIR
 
 
+def warm_up_arcface():
+    """Pre-warm the ArcFace model and TensorFlow graph with a dummy (112, 112, 3) uint8 pass."""
+    from .face_embedder import warmup_embedder
+
+    return warmup_embedder()
+
+
+def warm_up_all_models(quiet: bool = True) -> None:
+    """Ensure MediaPipe weights exist on disk and pre-warm ArcFace inference."""
+    if not models_ready():
+        download_models(quiet=quiet)
+    warm_up_arcface()
+
+
 if __name__ == "__main__":
     download_models()

@@ -41,19 +41,36 @@ DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 5000
 DEDUPE_MINUTES = 5
 MARGIN_RATIO = 0.15
+MIN_RUNNER_UP_MARGIN = 0.09
 RECOGNITION_HISTORY_LEN = 4
-RECOGNITION_CONFIRM_COUNT = 2
+RECOGNITION_CONFIRM_COUNT = 3
 FAST_TRACK_MAX_DISTANCE = 0.42
 FAST_TRACK_MIN_MARGIN = 0.12
 VERIFIED_REEMBED_COOLDOWN_SECONDS = 2.5
 MAX_FACES_PER_FRAME = 5
+ALIGNED_FACE_SIZE = 112
 
-# Detection & preprocessing tuning
+# Detection, quality gate & preprocessing tuning
 DETECTION_MAX_WIDTH = 480
 MIN_FACE_WIDTH_PX = 40
+RECOGNITION_MIN_FACE_PX = 72
+RECOGNITION_MIN_BLUR_VARIANCE = 40.0
+RECOGNITION_MIN_BRIGHTNESS = 26.0
+RECOGNITION_MAX_BRIGHTNESS = 240.0
+RECOGNITION_MIN_CONTRAST = 12.0
+RECOGNITION_MAX_YAW_DEG = 25.0
+RECOGNITION_MAX_PITCH_DEG = 20.0
+RECOGNITION_MAX_ROLL_DEG = 25.0
 CLAHE_DARK_THRESHOLD = 65.0
 CLAHE_BRIGHT_THRESHOLD = 210.0
 QUALITY_WARN_BLUR_VARIANCE = 25.0
+
+# Bounded tracker memory limits for continuous multi-hour runs
+TRACK_TIMEOUT_SECONDS = 4.0
+SESSION_TRACK_TTL_SECONDS = 300.0
+MAX_TRACKS_PER_SESSION = 32
+MAX_TRACKED_SESSIONS = 64
+SPOOF_MAX_TRACKS = 64
 
 # Liveness / Anti-Spoofing (EAR blink + head-turn + micro-movement variance)
 LEFT_EYE_LANDMARKS = (33, 160, 158, 133, 153, 144)
@@ -90,7 +107,7 @@ DEFAULT_SETTINGS = {
     "late_grace_minutes": 0,
     "checkout_cooldown_seconds": 60,
     "checkout_enabled": False,
-    "recognition_threshold": 0.68,
+    "recognition_threshold": 0.58,
     "liveness_required": True,
     "spoof_shield_enabled": True,
     "spoof_sensitivity": "balanced",

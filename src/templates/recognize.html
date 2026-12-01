@@ -911,7 +911,7 @@ function captureAndSend() {
         hudBanner.textContent = 'Unrecognized face';
         hudBanner.className = 'hud-pill danger';
       } else {
-        hudBanner.textContent = 'Scanning…';
+        hudBanner.textContent = primary.display_label || 'Scanning…';
         hudBanner.className = 'hud-pill';
       }
     })
