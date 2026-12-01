@@ -1,5 +1,5 @@
 """
-Guided OpenCV webcam enrollment and image-file enrollment for VisionAttend.
+Guided OpenCV webcam enrollment and image-file enrollment for TrueMark.
 
 Walks a student through a five-pose capture sequence (straight, left, right,
 chin up, chin down), verifying head orientation before computing and storing
@@ -174,7 +174,7 @@ def enroll_image(
     member_code: str = "",
     department: str = "",
 ) -> bool:
-    """Enroll a single face image from disk into VisionAttend."""
+    """Enroll a single face image from disk into TrueMark."""
     name = name.strip()
     if not name:
         print("Error: Student name cannot be empty.")
@@ -227,7 +227,7 @@ def enroll_image(
 
 
 def _parse_cli(argv: list[str]):
-    parser = argparse.ArgumentParser(description="VisionAttend Enrollment CLI")
+    parser = argparse.ArgumentParser(description="TrueMark Enrollment CLI")
     parser.add_argument("name", help="Student full name")
     parser.add_argument("--image", type=Path, default=None, help="Optional image path")
     parser.add_argument("--pose", default="straight", help="Pose label for --image")

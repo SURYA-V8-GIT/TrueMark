@@ -1,8 +1,8 @@
 <#
 .SYNOPSIS
-    One-command PowerShell launcher for VisionAttend.
+    One-command PowerShell launcher for TrueMark.
 .DESCRIPTION
-    Activates the local .venv environment and launches VisionAttend.
+    Activates the local .venv environment and launches TrueMark.
     Passes any optional arguments directly to main.py.
 #>
 

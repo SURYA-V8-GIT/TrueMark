@@ -1,4 +1,4 @@
-/* VisionAttend Shared Client Utilities (100% Local & Offline) */
+/* TrueMark Shared Client Utilities (100% Local & Offline) */
 (function () {
   'use strict';
 
@@ -156,7 +156,7 @@
   }
 
   const syncChannel = typeof BroadcastChannel !== 'undefined'
-    ? new BroadcastChannel('visionattend_sync')
+    ? new BroadcastChannel('truemark_sync')
     : null;
 
   function broadcastSync(type, detail = {}) {
@@ -181,7 +181,7 @@
     }
   });
 
-  window.VA = {
+  window.TM = {
     escapeHtml,
     initials,
     localDateIso,

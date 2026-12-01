@@ -1,5 +1,5 @@
 """
-Passive Mobile Screen & Photo Presentation Attack Detection (Anti-Spoofing) for VisionAttend.
+Passive Mobile Screen & Photo Presentation Attack Detection (Anti-Spoofing) for TrueMark.
 
 Fuses four lightweight OpenCV + MediaPipe cues into a continuous spoof score in [0.0, 1.0]:
   1. Phone bezel & backlit rectangular frame detection around expanded face region

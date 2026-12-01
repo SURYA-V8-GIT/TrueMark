@@ -2,6 +2,6 @@
 __pycache__/
 *.pyc
 models/
-data/visionattend.db
+data/truemark.db
 data/faces/*
 !data/faces/.gitkeep

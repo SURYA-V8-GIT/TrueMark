@@ -1,6 +1,6 @@
 """
 Face embedding generation, vectorized NumPy centroid/pose matrix matching,
-and similarity scoring for VisionAttend.
+and similarity scoring for TrueMark.
 
 Uses DeepFace with `detector_backend="skip"` because face cropping is already
 performed by MediaPipe in `face_detector.py`, with automatic LAB CLAHE lighting

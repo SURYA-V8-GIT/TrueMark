@@ -576,15 +576,15 @@ function setActiveDate(dateIso) {
 }
 
 document.getElementById('date-prev-btn').addEventListener('click', () => {
-  setActiveDate(VA.shiftDateIso(datePicker.value || VA.localDateIso(), -1));
+  setActiveDate(TM.shiftDateIso(datePicker.value || TM.localDateIso(), -1));
 });
 document.getElementById('date-next-btn').addEventListener('click', () => {
-  setActiveDate(VA.shiftDateIso(datePicker.value || VA.localDateIso(), 1));
+  setActiveDate(TM.shiftDateIso(datePicker.value || TM.localDateIso(), 1));
 });
 document.getElementById('date-today-btn').addEventListener('click', () => {
-  setActiveDate(VA.localDateIso());
+  setActiveDate(TM.localDateIso());
 });
-datePicker.addEventListener('change', () => setActiveDate(datePicker.value || VA.localDateIso()));
+datePicker.addEventListener('change', () => setActiveDate(datePicker.value || TM.localDateIso()));
 
 // ---- Branch Filter & Breakdown ----
 function setActiveBranch(branch) {
@@ -611,8 +611,8 @@ function renderBranchBreakdown(breakdown) {
     return;
   }
   bar.innerHTML = breakdown.map(b => `
-    <button type="button" class="breakdown-chip ${b.present > 0 ? 'has-present' : ''}" data-branch="${VA.escapeHtml(b.branch)}">
-      ${VA.escapeHtml(b.branch)}: <strong>${b.present}/${b.enrolled}</strong>
+    <button type="button" class="breakdown-chip ${b.present > 0 ? 'has-present' : ''}" data-branch="${TM.escapeHtml(b.branch)}">
+      ${TM.escapeHtml(b.branch)}: <strong>${b.present}/${b.enrolled}</strong>
     </button>
   `).join('');
   bar.querySelectorAll('.breakdown-chip').forEach(chip => {
@@ -622,7 +622,7 @@ function renderBranchBreakdown(breakdown) {
 
 // ---- Data Loaders ----
 async function refreshSummary() {
-  const date = datePicker.value || VA.localDateIso();
+  const date = datePicker.value || TM.localDateIso();
   const res = await fetch(`/api/summary?date=${encodeURIComponent(date)}${branchParam()}`);
   const data = await res.json();
   cachedSummary = data;
@@ -634,7 +634,7 @@ async function refreshSummary() {
   document.getElementById('stat-absent').textContent = data.absent_today;
   document.getElementById('stat-excused-sub').textContent = `${data.excused_today} excused`;
   document.getElementById('stat-rate').textContent = `${data.attendance_rate_pct}%`;
-  document.getElementById('last-scan').textContent = data.last_scan ? VA.formatTime(data.last_scan) : '—';
+  document.getElementById('last-scan').textContent = data.last_scan ? TM.formatTime(data.last_scan) : '—';
   const spoofBadge = document.getElementById('count-spoofs');
   if (spoofBadge) {
     const cnt = Number(data.blocked_spoofs_today || 0);
@@ -645,7 +645,7 @@ async function refreshSummary() {
 }
 
 async function refreshArrivals(forceRender = false) {
-  const date = datePicker.value || VA.localDateIso();
+  const date = datePicker.value || TM.localDateIso();
   document.getElementById('arrivals-date-label').textContent =
     activeBranch === 'ALL' ? date : `${date} · ${activeBranch}`;
   const res = await fetch(`/api/attendance?date=${encodeURIComponent(date)}${branchParam()}`);
@@ -659,7 +659,7 @@ async function refreshArrivals(forceRender = false) {
 }
 
 async function refreshAbsent(forceRender = false) {
-  const date = datePicker.value || VA.localDateIso();
+  const date = datePicker.value || TM.localDateIso();
   const res = await fetch(`/api/attendance/absent?date=${encodeURIComponent(date)}${branchParam()}`);
   const rows = await res.json();
   const sig = JSON.stringify(rows) + '|' + tableSearch.value;
@@ -683,7 +683,7 @@ async function refreshRoster(forceRender = false) {
 }
 
 async function refreshTrends(forceRender = false) {
-  const date = datePicker.value || VA.localDateIso();
+  const date = datePicker.value || TM.localDateIso();
   const res = await fetch(`/api/attendance/trends?days=7&end=${encodeURIComponent(date)}${branchParam()}`);
   const rows = await res.json();
   const sig = JSON.stringify(rows);
@@ -694,7 +694,7 @@ async function refreshTrends(forceRender = false) {
 }
 
 async function refreshSpoofs(forceRender = false) {
-  const date = datePicker.value || VA.localDateIso();
+  const date = datePicker.value || TM.localDateIso();
   document.getElementById('spoofs-date-label').textContent = date;
   const res = await fetch(`/api/spoof-logs?date=${encodeURIComponent(date)}`);
   const data = await res.json();
@@ -739,7 +739,7 @@ function formatOverrideNote(r) {
     parts.push(r.override_reason);
   }
   if (parts.length === 0) return '';
-  return `<span class="override-note" title="${VA.escapeHtml(parts.join(' • '))}">${VA.escapeHtml(parts.join(' • '))}</span>`;
+  return `<span class="override-note" title="${TM.escapeHtml(parts.join(' • '))}">${TM.escapeHtml(parts.join(' • '))}</span>`;
 }
 
 function renderArrivals() {
@@ -784,20 +784,20 @@ function renderArrivals() {
           <tr data-id="${r.id}">
             <td>
               <div class="person-cell">
-                <span class="avatar">${VA.escapeHtml(VA.initials(r.name))}</span>
-                <button type="button" class="person-link hist-trigger" data-pid="${r.person_id}">${VA.escapeHtml(r.name)}</button>
+                <span class="avatar">${TM.escapeHtml(TM.initials(r.name))}</span>
+                <button type="button" class="person-link hist-trigger" data-pid="${r.person_id}">${TM.escapeHtml(r.name)}</button>
               </div>
             </td>
             <td>
-              <button type="button" class="person-link mono hist-trigger" data-pid="${r.person_id}">${VA.escapeHtml(r.roll_no || '—')}</button>
+              <button type="button" class="person-link mono hist-trigger" data-pid="${r.person_id}">${TM.escapeHtml(r.roll_no || '—')}</button>
             </td>
-            <td><span class="pill">${VA.escapeHtml(r.branch || '—')}</span></td>
+            <td><span class="pill">${TM.escapeHtml(r.branch || '—')}</span></td>
             <td>
-              <span class="pill ${statusPillClass(r.status)}">${VA.escapeHtml(r.status)}</span>
+              <span class="pill ${statusPillClass(r.status)}">${TM.escapeHtml(r.status)}</span>
               ${r.check_out_time ? '<span class="pill checkout" style="margin-left:4px;">Checked Out</span>' : ''}
               ${formatOverrideNote(r)}
             </td>
-            <td class="mono">${VA.formatTime(r.check_in_time)}</td>
+            <td class="mono">${TM.formatTime(r.check_in_time)}</td>
             <td class="mono">${r.confidence != null ? r.confidence + '%' : '—'}</td>
             <td>
               <span class="pill ${r.method === 'manual' ? 'manual' : 'face'}">
@@ -837,8 +837,8 @@ function renderArrivals() {
         'Remove this attendance log entry? The student will appear in Absent until marked again.',
         async () => {
           await fetch(`/api/attendance/${id}`, { method: 'DELETE' });
-          VA.toast('Attendance record deleted.', 'info');
-          VA.broadcastSync('attendance_updated');
+          TM.toast('Attendance record deleted.', 'info');
+          TM.broadcastSync('attendance_updated');
           refreshAll(true);
         }
       );
@@ -882,12 +882,12 @@ function renderAbsent() {
           <tr>
             <td>
               <div class="person-cell">
-                <span class="avatar">${VA.escapeHtml(VA.initials(r.name))}</span>
-                <button type="button" class="person-link hist-trigger" data-pid="${r.id}">${VA.escapeHtml(r.name)}</button>
+                <span class="avatar">${TM.escapeHtml(TM.initials(r.name))}</span>
+                <button type="button" class="person-link hist-trigger" data-pid="${r.id}">${TM.escapeHtml(r.name)}</button>
               </div>
             </td>
-            <td class="mono">${VA.escapeHtml(r.roll_no || '—')}</td>
-            <td><span class="pill">${VA.escapeHtml(r.branch || '—')}</span></td>
+            <td class="mono">${TM.escapeHtml(r.roll_no || '—')}</td>
+            <td><span class="pill">${TM.escapeHtml(r.branch || '—')}</span></td>
             <td class="mono">${r.embedding_count} pose${r.embedding_count === 1 ? '' : 's'}</td>
             <td>
               <div class="actions-cell">
@@ -907,7 +907,7 @@ function renderAbsent() {
 
   wrap.querySelectorAll('.manual-mark-btn').forEach(btn => {
     btn.addEventListener('click', async () => {
-      const date = datePicker.value || VA.localDateIso();
+      const date = datePicker.value || TM.localDateIso();
       await fetch('/api/attendance/manual', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -917,8 +917,8 @@ function renderAbsent() {
           status: btn.dataset.status
         })
       });
-      VA.toast(`Marked ${btn.dataset.status} manually.`, 'success');
-      VA.broadcastSync('attendance_updated');
+      TM.toast(`Marked ${btn.dataset.status} manually.`, 'success');
+      TM.broadcastSync('attendance_updated');
       refreshAll(true);
     });
   });
@@ -962,20 +962,20 @@ function renderRoster() {
           <tr data-pid="${r.id}">
             <td>
               <div class="person-cell">
-                <span class="avatar">${VA.escapeHtml(VA.initials(r.name))}</span>
+                <span class="avatar">${TM.escapeHtml(TM.initials(r.name))}</span>
                 <div>
-                  <button type="button" class="person-link hist-trigger" data-pid="${r.id}">${VA.escapeHtml(r.name)}</button>
-                  <span class="person-meta">Last seen: ${VA.timeAgo(r.last_seen)}</span>
+                  <button type="button" class="person-link hist-trigger" data-pid="${r.id}">${TM.escapeHtml(r.name)}</button>
+                  <span class="person-meta">Last seen: ${TM.timeAgo(r.last_seen)}</span>
                 </div>
               </div>
             </td>
             <td>
-              <button type="button" class="person-link mono hist-trigger" data-pid="${r.id}">${VA.escapeHtml(r.roll_no || '—')}</button>
+              <button type="button" class="person-link mono hist-trigger" data-pid="${r.id}">${TM.escapeHtml(r.roll_no || '—')}</button>
             </td>
-            <td><span class="pill">${VA.escapeHtml(r.branch || '—')}</span></td>
+            <td><span class="pill">${TM.escapeHtml(r.branch || '—')}</span></td>
             <td>
               <span class="pill ${r.status_today === 'Present' ? 'present' : (r.status_today === 'Late' ? 'late' : (r.status_today === 'Excused' ? 'excused' : ''))}">
-                ${VA.escapeHtml(r.checked_out_today ? 'Checked Out' : r.status_today)}
+                ${TM.escapeHtml(r.checked_out_today ? 'Checked Out' : r.status_today)}
               </span>
             </td>
             <td><span class="pill">${r.embedding_count} pose${r.embedding_count === 1 ? '' : 's'}</span></td>
@@ -984,7 +984,7 @@ function renderRoster() {
               <div class="actions-cell">
                 <button type="button" class="btn btn-sm edit-member-btn" data-pid="${r.id}">Edit</button>
                 <a href="/enroll?reimage=${r.id}" class="btn btn-sm">Re-Image</a>
-                <button type="button" class="btn btn-sm btn-danger-ghost del-member-btn" data-name="${VA.escapeHtml(r.name)}">Delete</button>
+                <button type="button" class="btn btn-sm btn-danger-ghost del-member-btn" data-name="${TM.escapeHtml(r.name)}">Delete</button>
               </div>
             </td>
           </tr>
@@ -1013,8 +1013,8 @@ function renderRoster() {
         `Delete "${targetName}"? This permanently deletes their face embeddings and attendance history.`,
         async () => {
           await fetch(`/api/people/${encodeURIComponent(targetName)}`, { method: 'DELETE' });
-          VA.toast(`Deleted ${targetName}.`, 'info');
-          VA.broadcastSync('roster_updated');
+          TM.toast(`Deleted ${targetName}.`, 'info');
+          TM.broadcastSync('roster_updated');
           refreshAll(true);
         }
       );
@@ -1043,7 +1043,7 @@ function renderSpoofs() {
           || (r.triggers || []).join(' ').toLowerCase().includes(q)
           || String(r.mode || '').toLowerCase().includes(q)
           || String(r.sensitivity || '').toLowerCase().includes(q)
-          || VA.formatTime(r.timestamp).toLowerCase().includes(q);
+          || TM.formatTime(r.timestamp).toLowerCase().includes(q);
       })
     : cachedSpoofs;
 
@@ -1070,17 +1070,17 @@ function renderSpoofs() {
       <tbody>
         ${rows.map(r => `
           <tr>
-            <td class="mono">${VA.formatTime(r.timestamp)}</td>
+            <td class="mono">${TM.formatTime(r.timestamp)}</td>
             <td>
               <div class="actions-cell">
                 ${(r.triggers && r.triggers.length)
-                  ? r.triggers.map(t => `<span class="pill danger">${VA.escapeHtml(formatSpoofTrigger(t))}</span>`).join('')
+                  ? r.triggers.map(t => `<span class="pill danger">${TM.escapeHtml(formatSpoofTrigger(t))}</span>`).join('')
                   : '<span class="pill danger">Screen Spoof</span>'}
               </div>
             </td>
             <td class="mono" style="color:var(--danger);font-weight:600;">${Number(r.spoof_pct != null ? r.spoof_pct : Math.round((r.spoof_score || 0) * 100))}%</td>
-            <td><span class="pill">${VA.escapeHtml(r.sensitivity || 'balanced')}</span></td>
-            <td><span class="pill">${VA.escapeHtml(r.mode === 'strict' ? 'Strict Anti-Spoof' : 'Fast Kiosk')}</span></td>
+            <td><span class="pill">${TM.escapeHtml(r.sensitivity || 'balanced')}</span></td>
+            <td><span class="pill">${TM.escapeHtml(r.mode === 'strict' ? 'Strict Anti-Spoof' : 'Fast Kiosk')}</span></td>
           </tr>
         `).join('')}
       </tbody>
@@ -1089,14 +1089,14 @@ function renderSpoofs() {
 }
 
 document.getElementById('clear-spoofs-btn').addEventListener('click', () => {
-  const date = datePicker.value || VA.localDateIso();
+  const date = datePicker.value || TM.localDateIso();
   openConfirmModal(
     'Clear Blocked Spoof Logs',
     `Delete all blocked spoof log entries recorded for ${date}?`,
     async () => {
       await fetch(`/api/spoof-logs?date=${encodeURIComponent(date)}`, { method: 'DELETE' });
-      VA.toast('Blocked spoof logs cleared.', 'info');
-      VA.broadcastSync('spoof_updated');
+      TM.toast('Blocked spoof logs cleared.', 'info');
+      TM.broadcastSync('spoof_updated');
       refreshAll(true);
     }
   );
@@ -1153,7 +1153,7 @@ function renderTrends() {
         <rect x="${cx + barW * 0.6}" y="${baseY - hAbsent}" width="${barW}" height="${Math.max(0, hAbsent)}" rx="3" fill="#EF4444" opacity="0.85">
           <title>${d.date}: ${d.absent} Absent</title>
         </rect>
-        <text x="${cx}" y="${baseY + 18}" text-anchor="middle" fill="#94A3B8" font-size="10.5" font-family="Cascadia Mono, monospace">${VA.escapeHtml(d.label)}</text>
+        <text x="${cx}" y="${baseY + 18}" text-anchor="middle" fill="#94A3B8" font-size="10.5" font-family="Cascadia Mono, monospace">${TM.escapeHtml(d.label)}</text>
       </g>
     `;
   });
@@ -1174,7 +1174,7 @@ function renderTrends() {
       <tbody>
         ${cachedTrends.map(d => `
           <tr>
-            <td class="mono">${VA.escapeHtml(d.date)} (${VA.escapeHtml(d.short_day)})</td>
+            <td class="mono">${TM.escapeHtml(d.date)} (${TM.escapeHtml(d.short_day)})</td>
             <td class="mono">${d.total_enrolled}</td>
             <td class="mono" style="color:var(--emerald);">${d.present}</td>
             <td class="mono" style="color:var(--amber);">${d.late}</td>
@@ -1195,7 +1195,7 @@ const overrideMsg = document.getElementById('override-msg');
 function openOverrideModal(rec) {
   document.getElementById('override-record-id').value = rec.id;
   document.getElementById('override-student-meta').textContent =
-    `${rec.name} • ${rec.roll_no || 'No Roll'} • ${rec.branch || 'No Branch'} · Marked at ${VA.formatTime(rec.check_in_time)}`;
+    `${rec.name} • ${rec.roll_no || 'No Roll'} • ${rec.branch || 'No Branch'} · Marked at ${TM.formatTime(rec.check_in_time)}`;
 
   const defaultStatus = rec.status === 'Late' ? 'Present' : rec.status;
   document.querySelectorAll('input[name="override-status"]').forEach(r => {
@@ -1240,8 +1240,8 @@ document.getElementById('override-form').addEventListener('submit', async (e) =>
   });
   const data = await res.json();
   if (data.ok) {
-    VA.toast(`Updated status to ${status}.`, 'success');
-    VA.broadcastSync('attendance_updated');
+    TM.toast(`Updated status to ${status}.`, 'success');
+    TM.broadcastSync('attendance_updated');
     refreshAll(true);
     closeOverrideModal();
   } else {
@@ -1258,7 +1258,7 @@ async function openHistoryModal(personId) {
   const res = await fetch(`/api/roster/${personId}/history`);
   const data = await res.json();
   if (!data.ok) {
-    VA.toast(data.error || 'Could not load student history.', 'error');
+    TM.toast(data.error || 'Could not load student history.', 'error');
     return;
   }
   const p = data.person;
@@ -1288,11 +1288,11 @@ async function openHistoryModal(personId) {
         <tbody>
           ${data.history.map(h => `
             <tr>
-              <td class="mono">${VA.escapeHtml(h.date)}</td>
-              <td class="mono">${VA.escapeHtml(h.marked_time)}</td>
-              <td><span class="pill ${statusPillClass(h.status)}">${VA.escapeHtml(h.status)}</span></td>
-              <td class="mono">${VA.escapeHtml([h.original_status ? 'Was ' + h.original_status : '', h.override_reason].filter(Boolean).join(' • ') || '—')}</td>
-              <td><span class="pill ${h.method === 'manual' ? 'manual' : 'face'}">${VA.escapeHtml(h.method)}</span></td>
+              <td class="mono">${TM.escapeHtml(h.date)}</td>
+              <td class="mono">${TM.escapeHtml(h.marked_time)}</td>
+              <td><span class="pill ${statusPillClass(h.status)}">${TM.escapeHtml(h.status)}</span></td>
+              <td class="mono">${TM.escapeHtml([h.original_status ? 'Was ' + h.original_status : '', h.override_reason].filter(Boolean).join(' • ') || '—')}</td>
+              <td><span class="pill ${h.method === 'manual' ? 'manual' : 'face'}">${TM.escapeHtml(h.method)}</span></td>
             </tr>
           `).join('')}
         </tbody>
@@ -1343,8 +1343,8 @@ document.getElementById('edit-member-form').addEventListener('submit', async (e)
   });
   const data = await res.json();
   if (data.ok) {
-    VA.toast(`Updated ${data.member.name}.`, 'success');
-    VA.broadcastSync('roster_updated');
+    TM.toast(`Updated ${data.member.name}.`, 'success');
+    TM.broadcastSync('roster_updated');
     refreshAll(true);
     closeEditModal();
   } else {
@@ -1436,8 +1436,8 @@ document.getElementById('settings-form').addEventListener('submit', async (e) =>
     document.getElementById('stat-cutoff-sub').textContent = grace > 0
       ? `Cutoff ${cachedSettings.work_start_time} (+${grace}m)`
       : `Cutoff ${cachedSettings.work_start_time} sharp`;
-    VA.toast('Settings saved.', 'success');
-    VA.broadcastSync('settings_updated');
+    TM.toast('Settings saved.', 'success');
+    TM.broadcastSync('settings_updated');
     closeSettingsModal();
   } else {
     settingsMsg.textContent = data.error || 'Could not save settings.';
@@ -1447,7 +1447,7 @@ document.getElementById('settings-form').addEventListener('submit', async (e) =>
 
 // ---- Print / Save PDF Report ----
 document.getElementById('print-report-btn').addEventListener('click', () => {
-  const date = datePicker.value || VA.localDateIso();
+  const date = datePicker.value || TM.localDateIso();
   const s = cachedSummary || { enrolled: 0, present_today: 0, late_today: 0, absent_today: 0, attendance_rate_pct: 0 };
   document.getElementById('pr-meta').textContent =
     `Date: ${date} · Branch: ${activeBranch} · Generated: ${new Date().toLocaleString()}`;
@@ -1466,14 +1466,14 @@ document.getElementById('print-report-btn').addEventListener('click', () => {
         ? '<tr><td colspan="8">No attendance entries recorded for this selection.</td></tr>'
         : cachedArrivals.map(r => `
           <tr>
-            <td>${VA.escapeHtml(r.roll_no || '—')}</td>
-            <td>${VA.escapeHtml(r.name)}</td>
-            <td>${VA.escapeHtml(r.branch || '—')}</td>
-            <td>${VA.escapeHtml(r.status)}</td>
-            <td>${VA.escapeHtml(r.original_status || '—')}</td>
-            <td>${VA.escapeHtml(r.override_reason || '—')}</td>
-            <td>${VA.formatTime(r.check_in_time)}</td>
-            <td>${VA.escapeHtml(r.method)}</td>
+            <td>${TM.escapeHtml(r.roll_no || '—')}</td>
+            <td>${TM.escapeHtml(r.name)}</td>
+            <td>${TM.escapeHtml(r.branch || '—')}</td>
+            <td>${TM.escapeHtml(r.status)}</td>
+            <td>${TM.escapeHtml(r.original_status || '—')}</td>
+            <td>${TM.escapeHtml(r.override_reason || '—')}</td>
+            <td>${TM.formatTime(r.check_in_time)}</td>
+            <td>${TM.escapeHtml(r.method)}</td>
           </tr>
         `).join('')}
     </tbody>
@@ -1486,9 +1486,9 @@ document.getElementById('print-report-btn').addEventListener('click', () => {
         ? '<tr><td colspan="3">No absent students for this selection.</td></tr>'
         : cachedAbsent.map(r => `
           <tr>
-            <td>${VA.escapeHtml(r.roll_no || '—')}</td>
-            <td>${VA.escapeHtml(r.name)}</td>
-            <td>${VA.escapeHtml(r.branch || '—')}</td>
+            <td>${TM.escapeHtml(r.roll_no || '—')}</td>
+            <td>${TM.escapeHtml(r.name)}</td>
+            <td>${TM.escapeHtml(r.branch || '—')}</td>
           </tr>
         `).join('')}
     </tbody>
@@ -1499,28 +1499,28 @@ document.getElementById('print-report-btn').addEventListener('click', () => {
 
 // ---- Exports & Polling ----
 document.getElementById('export-xlsx-btn').addEventListener('click', () => {
-  const date = datePicker.value || VA.localDateIso();
+  const date = datePicker.value || TM.localDateIso();
   window.location.href = `/api/attendance/export?format=xlsx&date=${encodeURIComponent(date)}${branchParam()}`;
 });
 
 document.getElementById('export-csv-btn').addEventListener('click', () => {
-  const date = datePicker.value || VA.localDateIso();
+  const date = datePicker.value || TM.localDateIso();
   window.location.href = `/api/attendance/export?format=csv&date=${encodeURIComponent(date)}${branchParam()}`;
 });
 
 document.getElementById('export-range-btn').addEventListener('click', () => {
-  const start = rangeStart.value || VA.localDateIso(-6);
-  const end = rangeEnd.value || VA.localDateIso();
+  const start = rangeStart.value || TM.localDateIso(-6);
+  const end = rangeEnd.value || TM.localDateIso();
   window.location.href = `/api/attendance/export?format=xlsx&start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}${branchParam()}`;
 });
 
 document.getElementById('export-range-csv-btn').addEventListener('click', () => {
-  const start = rangeStart.value || VA.localDateIso(-6);
-  const end = rangeEnd.value || VA.localDateIso();
+  const start = rangeStart.value || TM.localDateIso(-6);
+  const end = rangeEnd.value || TM.localDateIso();
   window.location.href = `/api/attendance/export?format=csv&start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}${branchParam()}`;
 });
 
-tableSearch.addEventListener('input', VA.debounce(() => {
+tableSearch.addEventListener('input', TM.debounce(() => {
   renderArrivals();
   renderAbsent();
   renderRoster();
@@ -1536,16 +1536,16 @@ function refreshAll(forceRender = false) {
   if (activeTab === 'trends') refreshTrends(forceRender);
 }
 
-datePicker.value = VA.localDateIso();
-rangeStart.value = VA.localDateIso(-6);
-rangeEnd.value = VA.localDateIso();
+datePicker.value = TM.localDateIso();
+rangeStart.value = TM.localDateIso(-6);
+rangeEnd.value = TM.localDateIso();
 
-VA.startNavClock();
-VA.pollHealth();
+TM.startNavClock();
+TM.pollHealth();
 loadSettings();
 refreshAll(true);
-if (window.VA && typeof VA.onSync === 'function') {
-  VA.onSync((evt) => {
+if (window.TM && typeof TM.onSync === 'function') {
+  TM.onSync((evt) => {
     if (evt.type === 'settings_updated') loadSettings();
     refreshAll(true);
   });

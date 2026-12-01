@@ -348,7 +348,7 @@ let lastCardShownAt = 0;
 let ended = false;
 let inFlight = false;
 let livenessRequired = true;
-let audioMuted = localStorage.getItem('va_muted') === '1';
+let audioMuted = localStorage.getItem('tm_muted') === '1';
 let audioCtx = null;
 let lastWarnSoundAt = 0;
 let lastSpoofBuzzAt = 0;
@@ -396,7 +396,7 @@ function toggleFullscreen() {
 
 fullscreenBtn.addEventListener('click', toggleFullscreen);
 document.addEventListener('keydown', (evt) => {
-  if ((evt.key === 'f' || evt.key === 'F') && !VA.isEditableTarget(evt.target)) {
+  if ((evt.key === 'f' || evt.key === 'F') && !TM.isEditableTarget(evt.target)) {
     evt.preventDefault();
     toggleFullscreen();
   }
@@ -455,7 +455,7 @@ function updateAudioButton() {
 }
 audioToggleBtn.addEventListener('click', () => {
   audioMuted = !audioMuted;
-  localStorage.setItem('va_muted', audioMuted ? '1' : '0');
+  localStorage.setItem('tm_muted', audioMuted ? '1' : '0');
   updateAudioButton();
   if (!audioMuted) ensureAudioContext();
 });
@@ -507,8 +507,8 @@ async function setLivenessMode(required) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ liveness_required: required })
     });
-    VA.toast(required ? 'Strict Anti-Spoof enabled' : 'Fast Kiosk Mode enabled', 'info');
-    VA.broadcastSync('settings_updated');
+    TM.toast(required ? 'Strict Anti-Spoof enabled' : 'Fast Kiosk Mode enabled', 'info');
+    TM.broadcastSync('settings_updated');
   } catch {}
 }
 
@@ -562,8 +562,8 @@ function buildEventCard(item, faceState) {
     : (item.confidence_pct != null ? `${Math.round(item.confidence_pct)}%` : '');
   const ts = isOut ? (item.check_out_time || item.timestamp) : (item.marked_at || item.timestamp);
 
-  const rollHtml = item.roll_no ? `<span class="pill">${VA.escapeHtml(item.roll_no)}</span>` : '';
-  const branchHtml = item.branch ? `<span class="pill">${VA.escapeHtml(item.branch)}</span>` : '';
+  const rollHtml = item.roll_no ? `<span class="pill">${TM.escapeHtml(item.roll_no)}</span>` : '';
+  const branchHtml = item.branch ? `<span class="pill">${TM.escapeHtml(item.branch)}</span>` : '';
   const confHtml = confText ? `<span class="pill">${confText}</span>` : '';
   const liveHtml = item.liveness_verified
     ? '<span class="pill liveness">Liveness OK</span>'
@@ -571,11 +571,11 @@ function buildEventCard(item, faceState) {
 
   card.innerHTML = `
     <div class="event-top">
-      <span class="event-name">${VA.escapeHtml(item.name)}</span>
-      <span class="event-time">${VA.formatTime(ts)}</span>
+      <span class="event-name">${TM.escapeHtml(item.name)}</span>
+      <span class="event-time">${TM.formatTime(ts)}</span>
     </div>
     <div class="event-badges">
-      <span class="pill ${statusCls}">${VA.escapeHtml(statusTextVal)}</span>
+      <span class="pill ${statusCls}">${TM.escapeHtml(statusTextVal)}</span>
       ${rollHtml}
       ${branchHtml}
       ${confHtml}
@@ -586,7 +586,7 @@ function buildEventCard(item, faceState) {
 }
 
 async function loadInitialFeed() {
-  const today = VA.localDateIso();
+  const today = TM.localDateIso();
   try {
     const res = await fetch(`/api/attendance?date=${today}`);
     const rows = await res.json();
@@ -814,7 +814,7 @@ function captureAndSend() {
   }
   inFlight = true;
 
-  const snap = VA.captureMirroredJpeg(video, captureCanvas, 640, 0.78);
+  const snap = TM.captureMirroredJpeg(video, captureCanvas, 640, 0.78);
 
   fetch('/api/recognize/frame', {
     method: 'POST',
@@ -883,15 +883,15 @@ function captureAndSend() {
       if (anySpoofBlocked) {
         showSpoofAlertBanner();
         playSpoofBuzzTone();
-        VA.broadcastSync('spoof_updated');
+        TM.broadcastSync('spoof_updated');
       } else {
         if (cardCandidate) showVerifiedCard(cardCandidate);
         if (anyCheckedOut) {
           playCheckOutChime();
-          VA.broadcastSync('attendance_updated');
+          TM.broadcastSync('attendance_updated');
         } else if (anyMarked) {
           playCheckInChime();
-          VA.broadcastSync('attendance_updated');
+          TM.broadcastSync('attendance_updated');
         } else if (anyUnknownOrStatic && !anyBlinkPrompt) playWarningTone();
       }
 
@@ -937,14 +937,7 @@ function endSession() {
   window.location.href = '/';
 }
 
-retryBtn.addEventListener('click', () => { ensureAudioContext(); if (window.VA && typeof VA.onSync === 'function') {
-  VA.onSync((evt) => {
-    if (evt.type === 'settings_updated') loadSettings();
-    else if (evt.type === 'attendance_updated') loadInitialFeed();
-  });
-}
-
-startCamera(); });
+retryBtn.addEventListener('click', () => { ensureAudioContext(); startCamera(); });
 document.getElementById('end-btn').addEventListener('click', endSession);
 
 updateTimerDisplay();
@@ -954,10 +947,16 @@ countdownTimer = setInterval(() => {
   if (secondsLeft <= 0) endSession();
 }, 1000);
 
-VA.startNavClock();
-VA.pollHealth();
+TM.startNavClock();
+TM.pollHealth();
 loadSettings();
 loadInitialFeed();
+if (window.TM && typeof TM.onSync === 'function') {
+  TM.onSync((evt) => {
+    if (evt.type === 'settings_updated') loadSettings();
+    else if (evt.type === 'attendance_updated') loadInitialFeed();
+  });
+}
 startCamera();
 </script>
 </body>

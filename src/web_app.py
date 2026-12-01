@@ -1,5 +1,5 @@
 """
-VisionAttend Flask web server and REST API.
+TrueMark Flask web server and REST API.
 
 Pages:
     GET /                     -> Live attendance analytics dashboard
@@ -120,7 +120,7 @@ def _static_asset_version() -> str:
 
 @app.context_processor
 def inject_brand_metadata():
-    """Provide VisionAttend branding and valid branch options to HTML templates."""
+    """Provide TrueMark branding and valid branch options to HTML templates."""
     return {
         "app_name": APP_NAME,
         "app_tagline": APP_TAGLINE,
@@ -196,7 +196,7 @@ def warm_up_models(async_mode: bool = True) -> Optional[threading.Thread]:
         _run_warmup()
         return None
 
-    thread = threading.Thread(target=_run_warmup, name="visionattend-warmup", daemon=True)
+    thread = threading.Thread(target=_run_warmup, name="truemark-warmup", daemon=True)
     thread.start()
     return thread
 

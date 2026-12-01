@@ -1,5 +1,5 @@
 """
-Real-time anti-spoofing (liveness detection) and spatial face-track cache for VisionAttend.
+Real-time anti-spoofing (liveness detection) and spatial face-track cache for TrueMark.
 
 Combines MediaPipe FaceLandmarker Eye Aspect Ratio (EAR) blink detection with
 short-window head-pose micro-movement variance checks so static photos or

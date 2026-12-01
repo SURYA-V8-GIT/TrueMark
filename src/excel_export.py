@@ -126,7 +126,7 @@ def write_attendance_xlsx(
     output_path: Path,
     headers: Sequence[str],
     rows: Iterable[Sequence],
-    sheet_name: str = "Attendance",
+    sheet_name: str = "TrueMark Attendance",
     column_widths: dict[str, int] | None = None,
 ) -> int:
     """

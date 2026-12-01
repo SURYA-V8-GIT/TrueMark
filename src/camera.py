@@ -1,5 +1,5 @@
 """
-Graceful webcam initialization and diagnostics for VisionAttend OpenCV utilities.
+Graceful webcam initialization and diagnostics for TrueMark OpenCV utilities.
 """
 
 import platform

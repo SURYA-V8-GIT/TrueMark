@@ -1,11 +1,11 @@
 """
-VisionAttend — Main Application Launcher & CLI Entry Point.
+TrueMark — Main Application Launcher & CLI Entry Point.
 
 Author: Surya
 Description: Real-time facial recognition attendance management system.
 
 Usage:
-    python main.py                        # Start the VisionAttend web dashboard
+    python main.py                        # Start the TrueMark web dashboard
     python main.py web [--port 5000]      # Start the web dashboard on a custom port
     python main.py enroll "Full Name"     # Guided OpenCV webcam enrollment
     python main.py enroll "Full Name" --image path/to/face.jpg
@@ -30,12 +30,12 @@ from src.config import APP_AUTHOR, APP_NAME, APP_TAGLINE, DEFAULT_HOST, DEFAULT_
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="visionattend",
+        prog="truemark",
         description=f"{APP_NAME} — {APP_TAGLINE} (Author: {APP_AUTHOR})",
     )
     subparsers = parser.add_subparsers(dest="command")
 
-    web_cmd = subparsers.add_parser("web", help="Launch the VisionAttend web dashboard (default)")
+    web_cmd = subparsers.add_parser("web", help="Launch the TrueMark web dashboard (default)")
     web_cmd.add_argument("--host", default=DEFAULT_HOST, help=f"Bind host (default: {DEFAULT_HOST})")
     web_cmd.add_argument("--port", type=int, default=DEFAULT_PORT, help=f"Bind port (default: {DEFAULT_PORT})")
     web_cmd.add_argument("--debug", action="store_true", help="Enable Flask debug mode")

@@ -1,7 +1,6 @@
 """
 SQLite storage, safe additive migrations, single-attendance-per-day locking,
-settings persistence, branch-filtered analytics, and CSV export helpers for
-VisionAttend.
+settings persistence, branch-filtered analytics, and export helpers for TrueMark.
 
 Schema:
     people(id, name, created_at, member_code [roll_no], department [branch])
@@ -16,6 +15,7 @@ from datetime import date, datetime, timedelta
 import json
 import math
 from pathlib import Path
+import shutil
 import sqlite3
 import threading
 from typing import Optional, Sequence
@@ -28,6 +28,8 @@ from .config import (
     DB_PATH as CONFIG_DB_PATH,
     DEFAULT_EXPORT_CSV,
     DEFAULT_SETTINGS,
+    LEGACY_DB_PATH,
+    LEGACY_EXPORT_CSV,
     VALID_BRANCHES,
     VALID_SPOOF_SENSITIVITIES,
     ensure_directories,
@@ -39,6 +41,7 @@ DB_PATH = CONFIG_DB_PATH
 
 _epoch_lock = threading.Lock()
 _attendance_write_lock = threading.Lock()
+_migration_lock = threading.Lock()
 _cache_epoch = 0
 
 VALID_ATTENDANCE_STATUSES = ("Present", "Late", "Excused")
@@ -57,10 +60,54 @@ def _bump_cache_epoch() -> int:
         return _cache_epoch
 
 
+def migrate_legacy_files(
+    legacy_db: Path = LEGACY_DB_PATH,
+    target_db: Path = CONFIG_DB_PATH,
+    legacy_csv: Path = LEGACY_EXPORT_CSV,
+    target_csv: Path = DEFAULT_EXPORT_CSV,
+) -> bool:
+    """
+    One-time safe rename of a legacy pre-TrueMark SQLite database (flushing any
+    WAL journal cleanly) and default CSV file into `data/truemark.db` and
+    `data/attendance/truemark_attendance.csv` without losing existing rows.
+    """
+    migrated = False
+    with _migration_lock:
+        if legacy_db.exists() and not target_db.exists():
+            target_db.parent.mkdir(parents=True, exist_ok=True)
+            # Flush any pending WAL frames into the main DB file before renaming
+            try:
+                tmp_conn = sqlite3.connect(legacy_db, timeout=10.0)
+                tmp_conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
+                tmp_conn.close()
+            except sqlite3.Error:
+                pass
+
+            shutil.move(str(legacy_db), str(target_db))
+            for suffix in ("-wal", "-shm"):
+                comp_src = Path(f"{legacy_db}{suffix}")
+                comp_dst = Path(f"{target_db}{suffix}")
+                if comp_src.exists():
+                    if not comp_dst.exists() and comp_src.stat().st_size > 0:
+                        shutil.move(str(comp_src), str(comp_dst))
+                    else:
+                        comp_src.unlink(missing_ok=True)
+            migrated = True
+
+        if legacy_csv.exists() and not target_csv.exists():
+            target_csv.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(legacy_csv), str(target_csv))
+            migrated = True
+
+    return migrated
+
+
 def get_connection() -> sqlite3.Connection:
     """Open a SQLite connection with WAL mode, normal sync, and foreign keys enabled."""
     if DB_PATH == CONFIG_DB_PATH:
         ensure_directories()
+        if not DB_PATH.exists() and LEGACY_DB_PATH.exists():
+            migrate_legacy_files()
     else:
         Path(DB_PATH).parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH, timeout=15.0)
@@ -120,6 +167,7 @@ def init_db() -> None:
     same-day attendance rows, enforce unique indexes, and seed default settings.
     """
     if DB_PATH == CONFIG_DB_PATH:
+        migrate_legacy_files()
         ensure_empty_export_header()
     conn = get_connection()
     try:
@@ -1894,7 +1942,7 @@ def _prepare_attendance_export(
         suffix = target_date
         fallback = target_date
 
-    prefix = f"visionattend_{bf}" if bf else "visionattend_attendance"
+    prefix = f"truemark_{bf}" if bf else "truemark_attendance"
     stem = f"{prefix}_{suffix}"
 
     export_rows = []
@@ -1963,7 +2011,7 @@ def export_attendance_xlsx(
         output_path=output_path,
         headers=CSV_HEADERS,
         rows=rows,
-        sheet_name=f"Attendance {suffix}",
+        sheet_name=f"TrueMark {suffix}",
     )
     return output_path, len(rows)
 

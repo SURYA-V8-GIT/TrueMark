@@ -1,8 +1,8 @@
 """
-Automated unit and Flask API integration tests for VisionAttend.
+Automated unit and Flask API integration tests for TrueMark.
 
 Uses isolated temporary SQLite databases and export directories so
-`data/visionattend.db` and `data/attendance/` are never modified.
+`data/truemark.db` and `data/attendance/` are never modified.
 """
 
 import base64
@@ -67,7 +67,7 @@ def _make_landmarks_478(ear_target: float = 0.42) -> list[tuple[float, float]]:
     return pts
 
 
-class IsolatedVisionAttendTestCase(unittest.TestCase):
+class IsolatedTrueMarkTestCase(unittest.TestCase):
     """Base test case redirecting SQLite and CSV exports to an isolated temp directory."""
 
     def setUp(self) -> None:
@@ -79,12 +79,12 @@ class IsolatedVisionAttendTestCase(unittest.TestCase):
         self._orig_cfg_att_dir = app_config.ATTENDANCE_DIR
         self._orig_def_csv = db.DEFAULT_EXPORT_CSV
 
-        db.DB_PATH = self.tmp_path / "test_visionattend.db"
+        db.DB_PATH = self.tmp_path / "test_truemark.db"
         test_att_dir = self.tmp_path / "attendance"
         test_att_dir.mkdir(parents=True, exist_ok=True)
         db.ATTENDANCE_DIR = test_att_dir
         app_config.ATTENDANCE_DIR = test_att_dir
-        db.DEFAULT_EXPORT_CSV = test_att_dir / "visionattend_attendance.csv"
+        db.DEFAULT_EXPORT_CSV = test_att_dir / "truemark_attendance.csv"
 
         web_app._embedding_cache.invalidate()
         web_app._liveness.clear_session()
@@ -101,7 +101,7 @@ class IsolatedVisionAttendTestCase(unittest.TestCase):
         self._tmp.cleanup()
 
 
-class TestDatabaseMigrationsCutoffAndOverrides(IsolatedVisionAttendTestCase):
+class TestDatabaseMigrationsCutoffAndOverrides(IsolatedTrueMarkTestCase):
     def test_additive_migration_deduplicates_and_migrates_930_cutoff(self):
         legacy_db = self.tmp_path / "legacy.db"
         conn = sqlite3.connect(legacy_db)
@@ -359,7 +359,7 @@ class TestLivenessAndVectorizedCache(unittest.TestCase):
         self.assertTrue(q_close["passed"])
 
 
-class TestSearchReimagePrivacyAndRoutes(IsolatedVisionAttendTestCase):
+class TestSearchReimagePrivacyAndRoutes(IsolatedTrueMarkTestCase):
     def test_roster_search_and_reimage_append_replace(self):
         sharp_crop = _make_textured_face(180, brightness=135)
         snap_url = _make_jpeg_data_url(np.full((480, 640, 3), 130, dtype=np.uint8))
@@ -647,7 +647,7 @@ def _make_natural_face_frame(width: int = 640, height: int = 480) -> tuple[np.nd
     return img, bbox, lms
 
 
-class TestMobileScreenAntiSpoofing(IsolatedVisionAttendTestCase):
+class TestMobileScreenAntiSpoofing(IsolatedTrueMarkTestCase):
     def test_mobile_screen_spoof_detected_and_natural_face_allowed(self):
         detector = MobileScreenSpoofDetector()
         spoof_img, spoof_bbox = _make_mobile_screen_frame()
@@ -807,7 +807,7 @@ class TestMobileScreenAntiSpoofing(IsolatedVisionAttendTestCase):
         self.assertEqual(summary_after["blocked_spoofs_today"], 0)
 
 
-class TestExportFormatsAndBackfill(IsolatedVisionAttendTestCase):
+class TestExportFormatsAndBackfill(IsolatedTrueMarkTestCase):
     def test_csv_utf8_bom_date_backfill_and_native_xlsx_export(self):
         pid = db.add_person("Neha Verma", roll_no="0042", branch="CSE")
         # Insert a legacy row whose `date` column was accidentally left empty
@@ -835,12 +835,15 @@ class TestExportFormatsAndBackfill(IsolatedVisionAttendTestCase):
         self.assertEqual(lines[1], "0042,Neha Verma,CSE,2026-11-30,09:15:42,Present,,,face")
 
         # Excel (.xlsx) export must return HTTP 200 with valid OpenXML ZIP & explicit widths
+        self.assertIn("truemark_attendance_2026-11-30.csv", csv_resp.headers.get("Content-Disposition", ""))
+
         xlsx_resp = self.client.get("/api/attendance/export?format=xlsx&date=2026-11-30")
         self.assertEqual(xlsx_resp.status_code, 200)
         self.assertIn(
             "spreadsheetml.sheet",
             xlsx_resp.headers.get("Content-Type", ""),
         )
+        self.assertIn("truemark_attendance_2026-11-30.xlsx", xlsx_resp.headers.get("Content-Disposition", ""))
         xlsx_bytes = xlsx_resp.data
         xlsx_resp.close()
 
@@ -939,6 +942,37 @@ class TestExportFormatsAndBackfill(IsolatedVisionAttendTestCase):
 
         roster = self.client.get("/api/roster").get_json()
         self.assertEqual(len(roster), 2)
+
+    def test_legacy_db_and_csv_migration_preserves_rows(self):
+        legacy_prefix = "vision" + "attend"
+        old_db = self.tmp_path / f"{legacy_prefix}.db"
+        new_db = self.tmp_path / "truemark.db"
+        old_csv = self.tmp_path / f"{legacy_prefix}_attendance.csv"
+        new_csv = self.tmp_path / "truemark_attendance.csv"
+
+        conn = sqlite3.connect(old_db)
+        conn.execute("PRAGMA journal_mode=WAL;")
+        conn.execute("CREATE TABLE people (id INTEGER PRIMARY KEY, name TEXT)")
+        conn.execute("INSERT INTO people VALUES (1, 'Preserved Student')")
+        conn.commit()
+        conn.close()
+        old_csv.write_text("Roll No,Name\n", encoding="utf-8-sig")
+
+        migrated = db.migrate_legacy_files(
+            legacy_db=old_db,
+            target_db=new_db,
+            legacy_csv=old_csv,
+            target_csv=new_csv,
+        )
+        self.assertTrue(migrated)
+        self.assertFalse(old_db.exists())
+        self.assertTrue(new_db.exists())
+        self.assertTrue(new_csv.exists())
+
+        verify = sqlite3.connect(new_db)
+        rows = verify.execute("SELECT id, name FROM people").fetchall()
+        verify.close()
+        self.assertEqual(rows, [(1, "Preserved Student")])
 
 
 if __name__ == "__main__":

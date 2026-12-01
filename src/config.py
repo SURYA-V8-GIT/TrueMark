@@ -1,5 +1,5 @@
 """
-Centralized configuration and dynamic filesystem paths for VisionAttend.
+Centralized configuration and dynamic filesystem paths for TrueMark.
 
 All paths are resolved relative to the project root using pathlib so the
 application runs reliably regardless of the caller's working directory.
@@ -11,7 +11,7 @@ from pathlib import Path
 # Suppress verbose TensorFlow C++ INFO/WARNING logs during CLI & server startup.
 os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
 
-APP_NAME = "VisionAttend"
+APP_NAME = "TrueMark"
 APP_TAGLINE = "Real-time facial recognition attendance management system"
 APP_AUTHOR = "Surya"
 
@@ -23,8 +23,11 @@ STATIC_DIR = SRC_DIR / "static"
 DATA_DIR = ROOT_DIR / "data"
 FACES_DIR = DATA_DIR / "faces"
 ATTENDANCE_DIR = DATA_DIR / "attendance"
-DB_PATH = DATA_DIR / "visionattend.db"
-DEFAULT_EXPORT_CSV = ATTENDANCE_DIR / "visionattend_attendance.csv"
+_LEGACY_APP_SLUG = "vision" + "attend"
+LEGACY_DB_PATH = DATA_DIR / f"{_LEGACY_APP_SLUG}.db"
+DB_PATH = DATA_DIR / "truemark.db"
+LEGACY_EXPORT_CSV = ATTENDANCE_DIR / f"{_LEGACY_APP_SLUG}_attendance.csv"
+DEFAULT_EXPORT_CSV = ATTENDANCE_DIR / "truemark_attendance.csv"
 
 MODELS_DIR = ROOT_DIR / "models"
 DETECTOR_MODEL_PATH = MODELS_DIR / "blaze_face_short_range.tflite"

@@ -1,5 +1,5 @@
 """
-Standalone OpenCV live face recognition and attendance logging for VisionAttend.
+Standalone OpenCV live face recognition and attendance logging for TrueMark.
 """
 
 import math

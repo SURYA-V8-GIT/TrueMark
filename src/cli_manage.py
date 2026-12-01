@@ -1,5 +1,5 @@
 """
-CLI roster and attendance data management for VisionAttend.
+CLI roster and attendance data management for TrueMark.
 
 Usage:
     python main.py manage list

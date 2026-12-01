@@ -1,5 +1,5 @@
 """
-CLI utility to print VisionAttend attendance logs for today or a specified date.
+CLI utility to print TrueMark attendance logs for today or a specified date.
 """
 
 from datetime import datetime

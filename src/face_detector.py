@@ -28,7 +28,7 @@ from .liveness import extract_ears_from_landmarks
 def _require_model(path: Path) -> None:
     if not path.exists():
         raise FileNotFoundError(
-            f"Missing VisionAttend model file: {path}\n"
+            f"Missing TrueMark model file: {path}\n"
             "Run `python main.py setup-models` (requires internet access) first."
         )
 

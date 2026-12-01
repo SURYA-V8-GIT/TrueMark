@@ -486,8 +486,8 @@ function renderReimagePicker() {
   reimagePicker.innerHTML = reimageResults.map(s => `
     <button type="button" class="picker-item ${selectedStudent && selectedStudent.id === s.id ? 'selected' : ''}" data-pid="${s.id}">
       <span>
-        <span class="picker-title">${VA.escapeHtml(s.name)}</span>
-        <span class="picker-sub">${VA.escapeHtml(s.roll_no || '—')} • ${VA.escapeHtml(s.branch || '—')}</span>
+        <span class="picker-title">${TM.escapeHtml(s.name)}</span>
+        <span class="picker-sub">${TM.escapeHtml(s.roll_no || '—')} • ${TM.escapeHtml(s.branch || '—')}</span>
       </span>
       <span class="pill">${s.embedding_count} pose${s.embedding_count === 1 ? '' : 's'} saved</span>
     </button>
@@ -507,8 +507,8 @@ async function searchReimageStudents(query) {
   const url = q ? `/api/roster?q=${encodeURIComponent(q)}` : '/api/roster';
   try {
     const res = await fetch(url);
-    const parsed = typeof VA.parseJsonResponse === 'function'
-      ? await VA.parseJsonResponse(res)
+    const parsed = typeof TM.parseJsonResponse === 'function'
+      ? await TM.parseJsonResponse(res)
       : { ok: res.ok, status: res.status, data: await res.json().catch(() => null), text: '' };
     if (!parsed.ok || !Array.isArray(parsed.data)) {
       reimagePicker.innerHTML = `<div class="empty-state" style="padding:16px;">Roster lookup failed (HTTP ${parsed.status}).</div>`;
@@ -522,7 +522,7 @@ async function searchReimageStudents(query) {
   }
 }
 
-reimageSearch.addEventListener('input', VA.debounce(() => {
+reimageSearch.addEventListener('input', TM.debounce(() => {
   if (selectedStudent) {
     selectedStudent = null;
     lockedProfile.style.display = 'none';
@@ -581,14 +581,14 @@ async function pollLiveQuality() {
   if (!stream || !video.videoWidth || qualityInFlight || captureInFlight) return;
   qualityInFlight = true;
   try {
-    const snap = VA.captureMirroredJpeg(video, canvas, 640, 0.72);
+    const snap = TM.captureMirroredJpeg(video, canvas, 640, 0.72);
     const res = await fetch('/api/enroll/quality', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ image: snap.dataUrl })
     });
-    const parsed = typeof VA.parseJsonResponse === 'function'
-      ? await VA.parseJsonResponse(res)
+    const parsed = typeof TM.parseJsonResponse === 'function'
+      ? await TM.parseJsonResponse(res)
       : { ok: res.ok, status: res.status, data: await res.json().catch(() => null), text: '' };
     const data = parsed.data;
     if (parsed.ok && data && data.ok) {
@@ -710,7 +710,7 @@ async function startCamera() {
   if (!check.ok) {
     statusEl.textContent = check.error;
     statusEl.className = 'capture-status error';
-    VA.toast(check.error, 'error');
+    TM.toast(check.error, 'error');
     return;
   }
   try {
@@ -748,8 +748,8 @@ startBtn.addEventListener('click', startCamera);
 stopBtn.addEventListener('click', stopCamera);
 
 function emitSync(type, detail) {
-  if (window.VA && typeof VA.broadcastSync === 'function') {
-    VA.broadcastSync(type, detail);
+  if (window.TM && typeof TM.broadcastSync === 'function') {
+    TM.broadcastSync(type, detail);
   }
 }
 
@@ -785,7 +785,7 @@ async function sendEnrollmentSnapshot(formInfo, poseLabel, dataUrl, isSingleUplo
     });
   } catch (netErr) {
     console.error('Network error calling /api/enroll/capture:', netErr);
-    statusEl.textContent = 'Network error: could not connect to the VisionAttend server.';
+    statusEl.textContent = 'Network error: could not connect to the TrueMark server.';
     statusEl.className = 'capture-status error';
     captureInFlight = false;
     return;
@@ -793,8 +793,8 @@ async function sendEnrollmentSnapshot(formInfo, poseLabel, dataUrl, isSingleUplo
 
   let parsed;
   try {
-    parsed = typeof VA.parseJsonResponse === 'function'
-      ? await VA.parseJsonResponse(res)
+    parsed = typeof TM.parseJsonResponse === 'function'
+      ? await TM.parseJsonResponse(res)
       : { ok: res.ok, status: res.status, statusText: res.statusText || '', data: null, text: '' };
   } catch (readErr) {
     console.error('Failed reading /api/enroll/capture response:', readErr);
@@ -810,7 +810,7 @@ async function sendEnrollmentSnapshot(formInfo, poseLabel, dataUrl, isSingleUplo
     const errMsg = `Server error (HTTP ${parsed.status})${snippet ? ': ' + snippet : ''}`;
     statusEl.textContent = errMsg;
     statusEl.className = 'capture-status error';
-    VA.toast(errMsg, 'error');
+    TM.toast(errMsg, 'error');
     captureInFlight = false;
     return;
   }
@@ -823,7 +823,7 @@ async function sendEnrollmentSnapshot(formInfo, poseLabel, dataUrl, isSingleUplo
       const errMsg = data.error || `Enrollment failed (HTTP ${parsed.status}).`;
       statusEl.textContent = errMsg;
       statusEl.className = 'capture-status error';
-      VA.toast(errMsg, 'error');
+      TM.toast(errMsg, 'error');
       return;
     }
 
@@ -841,7 +841,7 @@ async function sendEnrollmentSnapshot(formInfo, poseLabel, dataUrl, isSingleUplo
     if (completed) {
       const actionWord = mode === 'reimage' ? 'Re-imaged' : 'Enrolled';
       const msg = `${actionWord} ${data.name} (${data.roll_no}) — ready for next student`;
-      VA.toast(msg, 'success');
+      TM.toast(msg, 'success');
       resetForNextStudent(msg);
     } else {
       const warnTxt = data.quality && data.quality.warnings && data.quality.warnings.length
@@ -872,7 +872,7 @@ function capturePose(poseLabel) {
     statusEl.className = 'capture-status error';
     return;
   }
-  const snap = VA.captureMirroredJpeg(video, canvas, 640, 0.78);
+  const snap = TM.captureMirroredJpeg(video, canvas, 640, 0.78);
   sendEnrollmentSnapshot(check, poseLabel, snap.dataUrl, false);
 }
 
@@ -885,7 +885,7 @@ photoUpload.addEventListener('change', (evt) => {
   if (!check.ok) {
     statusEl.textContent = check.error;
     statusEl.className = 'capture-status error';
-    VA.toast(check.error, 'error');
+    TM.toast(check.error, 'error');
     return;
   }
 
@@ -909,7 +909,7 @@ photoUpload.addEventListener('change', (evt) => {
 
 // Spacebar triggers manual capture of next pending pose when camera is active
 document.addEventListener('keydown', (evt) => {
-  if (evt.code === 'Space' && !VA.isEditableTarget(evt.target) && stream && video.videoWidth) {
+  if (evt.code === 'Space' && !TM.isEditableTarget(evt.target) && stream && video.videoWidth) {
     evt.preventDefault();
     const target = nextPendingPose() || POSES[0];
     capturePose(target.label);
@@ -938,14 +938,14 @@ function renderRoster() {
   }
 
   container.innerHTML = filtered.map(r => `
-    <div class="roster-card" data-id="${r.id}" data-name="${VA.escapeHtml(r.name)}">
+    <div class="roster-card" data-id="${r.id}" data-name="${TM.escapeHtml(r.name)}">
       <div class="roster-top">
-        <input type="text" class="inline-edit name-edit" value="${VA.escapeHtml(r.name)}" aria-label="Student name">
-        <span class="mono">${r.embedding_count} pose${r.embedding_count === 1 ? '' : 's'} &middot; ${r.attendance_pct_30d}% (30d) &middot; ${VA.timeAgo(r.last_seen)}</span>
+        <input type="text" class="inline-edit name-edit" value="${TM.escapeHtml(r.name)}" aria-label="Student name">
+        <span class="mono">${r.embedding_count} pose${r.embedding_count === 1 ? '' : 's'} &middot; ${r.attendance_pct_30d}% (30d) &middot; ${TM.timeAgo(r.last_seen)}</span>
         <button type="button" class="btn btn-sm btn-danger-ghost delete-btn">Delete</button>
       </div>
       <div class="roster-sub">
-        <input type="text" class="inline-edit sub roll-edit" value="${VA.escapeHtml(r.roll_no)}" placeholder="Roll No" style="text-transform:uppercase;">
+        <input type="text" class="inline-edit sub roll-edit" value="${TM.escapeHtml(r.roll_no)}" placeholder="Roll No" style="text-transform:uppercase;">
         <select class="inline-select branch-edit" aria-label="Branch">
           <option value="" ${!r.branch ? 'selected' : ''}>Branch…</option>
           ${VALID_BRANCHES.map(b => `<option value="${b}" ${r.branch === b ? 'selected' : ''}>${b}</option>`).join('')}
@@ -974,20 +974,20 @@ function renderRoster() {
             branch: branchSel.value,
           })
         });
-        const parsed = typeof VA.parseJsonResponse === 'function'
-          ? await VA.parseJsonResponse(res)
+        const parsed = typeof TM.parseJsonResponse === 'function'
+          ? await TM.parseJsonResponse(res)
           : { ok: res.ok, status: res.status, data: await res.json().catch(() => null) };
         const data = parsed.data;
         if (parsed.ok && data && data.ok) {
-          VA.toast(`Updated ${data.member.name} (${data.member.roll_no} • ${data.member.branch}).`, 'success');
+          TM.toast(`Updated ${data.member.name} (${data.member.roll_no} • ${data.member.branch}).`, 'success');
           emitSync('roster_updated', { person_id: data.member.id });
           loadRoster();
         } else {
-          VA.toast((data && data.error) || `Could not update student (HTTP ${parsed.status}).`, 'error');
+          TM.toast((data && data.error) || `Could not update student (HTTP ${parsed.status}).`, 'error');
         }
       } catch (err) {
         console.error('Update roster failed:', err);
-        VA.toast('Network error updating student.', 'error');
+        TM.toast('Network error updating student.', 'error');
       }
     });
 
@@ -1011,8 +1011,8 @@ function renderRoster() {
 async function loadRoster() {
   try {
     const res = await fetch('/api/roster');
-    const parsed = typeof VA.parseJsonResponse === 'function'
-      ? await VA.parseJsonResponse(res)
+    const parsed = typeof TM.parseJsonResponse === 'function'
+      ? await TM.parseJsonResponse(res)
       : { ok: res.ok, status: res.status, data: await res.json().catch(() => null) };
     if (!parsed.ok || !Array.isArray(parsed.data)) {
       document.getElementById('roster-rows').innerHTML = `<div class="empty-state">Could not load directory (HTTP ${parsed.status}).</div>`;
@@ -1040,24 +1040,24 @@ document.getElementById('delete-confirm-btn').addEventListener('click', async ()
   try {
     const res = await fetch(`/api/people/${encodeURIComponent(target)}`, { method: 'DELETE' });
     if (!res.ok) {
-      VA.toast(`Delete failed (HTTP ${res.status}).`, 'error');
+      TM.toast(`Delete failed (HTTP ${res.status}).`, 'error');
       return;
     }
-    VA.toast(`Deleted ${target}.`, 'info');
+    TM.toast(`Deleted ${target}.`, 'info');
     emitSync('roster_updated', { name: target });
     loadRoster();
   } catch (err) {
     console.error('Delete student failed:', err);
-    VA.toast('Network error deleting student.', 'error');
+    TM.toast('Network error deleting student.', 'error');
   }
 });
 
-rosterSearch.addEventListener('input', VA.debounce(renderRoster, 150));
+rosterSearch.addEventListener('input', TM.debounce(renderRoster, 150));
 
 // Deep link /enroll?reimage=<person_id>
 async function initPage() {
-  VA.startNavClock();
-  VA.pollHealth();
+  TM.startNavClock();
+  TM.pollHealth();
   renderPoseList();
   const rows = await loadRoster();
   const params = new URLSearchParams(window.location.search);
@@ -1072,8 +1072,8 @@ async function initPage() {
   }
 }
 
-if (window.VA && typeof VA.onSync === 'function') {
-  VA.onSync((evt) => {
+if (window.TM && typeof TM.onSync === 'function') {
+  TM.onSync((evt) => {
     if (evt.type === 'roster_updated' || evt.type === 'attendance_updated') {
       loadRoster();
       if (mode === 'reimage' && !selectedStudent) searchReimageStudents(reimageSearch.value);

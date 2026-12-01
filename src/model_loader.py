@@ -1,5 +1,5 @@
 """
-Download utility for MediaPipe Tasks model weights required by VisionAttend.
+Download utility for MediaPipe Tasks model weights required by TrueMark.
 
 Models saved into ./models/:
   - blaze_face_short_range.tflite (~230 KB) for fast face bounding boxes
@@ -43,7 +43,7 @@ def download_models(quiet: bool = False) -> Path:
         if not quiet:
             print(f"  [saved] {dest}")
     if not quiet:
-        print(f"\nVisionAttend models ready in {MODELS_DIR}")
+        print(f"\nTrueMark models ready in {MODELS_DIR}")
     return MODELS_DIR
 
 
